@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-grass: #2e6e36;
+  --color-grass-dark: #1f4d26;
+  --color-hay: #f3e2a9;
+  --color-ink: #1d2a1f;
+  --color-paper: #fbf8ee;
+  --color-barn: #b3412f;
+}
+
+html, body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: system-ui, sans-serif;
+}
+
+/* the game takes the whole screen on phones */
+body:has(.game-screen) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}

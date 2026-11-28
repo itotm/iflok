@@ -1,0 +1,241 @@
+// Draws a classic level on a 2D canvas, in the same order as GlView.drawView:
+// background, decorations, bonuses, lower animals, top image, upper animals,
+// pens, then the arrows towards what is off screen, the timer and the map.
+// Coordinates are the 320×480 points of the iPhone; the canvas is scaled.
+
+import { DISPLAY, isIntersectionSS, type Actor, type Point, type World } from "@iflok/engine";
+
+const BASE = "./classic/img/";
+
+export class Images {
+  readonly hd: boolean;
+  /** pixels per point of the loaded images */
+  readonly scale: number;
+  private map = new Map<string, HTMLImageElement>();
+
+  constructor(hd: boolean) {
+    this.hd = hd;
+    this.scale = hd ? 2 : 1;
+  }
+
+  async load(names: Iterable<string>): Promise<void> {
+    const jobs: Promise<void>[] = [];
+    for (const name of new Set(names)) {
+      if (!name || this.map.has(name)) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = BASE + (this.hd ? name.replace(/\.png$/, "@2x.png") : name);
+      this.map.set(name, img);
+      jobs.push(img.decode().catch(() => undefined));
+    }
+    await Promise.all(jobs);
+  }
+
+  get(name: string): HTMLImageElement | null {
+    const img = this.map.get(name);
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+}
+
+/** every image a level needs */
+export function levelImages(w: World): string[] {
+  const names = [w.level.images.background, w.level.images.top, ...Object.values(w.level.style.images)];
+  for (const a of [...w.sheep, ...w.dogs]) names.push(...Object.values(a.images));
+  for (const s of w.level.statics) names.push(...w.catalog.animations[s.animation].frames);
+  for (const b of w.bonuses) names.push(...w.catalog.animations[b.animation].frames);
+  return names.filter(Boolean);
+}
+
+type Part = "shadow" | "body" | "head";
+
+export class Renderer {
+  private ctx: CanvasRenderingContext2D;
+  private images: Images;
+  private frame = 0;
+  /** rotation of the dashed pen ring, one degree per frame as in the original */
+  private ringRotation = 0;
+
+  constructor(ctx: CanvasRenderingContext2D, images: Images) {
+    this.ctx = ctx;
+    this.images = images;
+  }
+
+  /** advances the animations by one simulation step */
+  tick(): void {
+    this.frame++;
+    this.ringRotation = (this.ringRotation + 1) % 360;
+  }
+
+  draw(w: World): void {
+    const c = this.ctx;
+    c.save();
+    c.fillStyle = "rgb(46,110,54)";
+    c.fillRect(0, 0, DISPLAY.width, DISPLAY.height);
+
+    this.drawLevelImage(w, w.level.images.background);
+    c.save();
+    c.translate(w.offset.x, w.offset.y);
+    this.drawStatics(w, 0);
+    this.drawBonuses(w);
+    this.drawActors(w, false);
+    this.drawStatics(w, 1);
+    c.restore();
+    this.drawLevelImage(w, w.level.images.top);
+    c.save();
+    c.translate(w.offset.x, w.offset.y);
+    this.drawActors(w, true);
+    this.drawStatics(w, 2);
+    for (const o of w.objectives) this.drawPen(o.position, o.r);
+    c.restore();
+
+    const sheepArrow = this.images.get(w.level.style.images.sheepArrow);
+    const penArrow = this.images.get(w.level.style.images.objectiveArrow);
+    for (const s of w.sheep) if (!s.movingObstacle && this.offScreen(w, s.position, s.r)) this.drawArrow(w, s.position, sheepArrow);
+    for (const o of w.objectives) if (this.offScreen(w, o.position, o.r)) this.drawArrow(w, o.position, penArrow);
+
+    this.drawTimer(w);
+    this.drawMap(w);
+    c.restore();
+  }
+
+  /** a level image (power-of-two texture, the level in its top-left corner) seen through the camera */
+  private drawLevelImage(w: World, name: string): void {
+    const img = name ? this.images.get(name) : null;
+    if (!img) return;
+    const k = this.images.scale;
+    this.ctx.drawImage(img, -w.offset.x * k, -w.offset.y * k, DISPLAY.width * k, DISPLAY.height * k, 0, 0, DISPLAY.width, DISPLAY.height);
+  }
+
+  private drawStatics(w: World, z: number): void {
+    for (const s of w.level.statics) {
+      if (s.z !== z) continue;
+      const a = w.catalog.animations[s.animation];
+      this.drawFrame(a.frames, s, a.size);
+    }
+  }
+
+  private drawBonuses(w: World): void {
+    for (const b of w.bonuses) {
+      if (!b.active) continue;
+      const a = w.catalog.animations[b.animation];
+      this.drawFrame(a.frames, b.position, a.size);
+    }
+  }
+
+  private drawFrame(frames: string[], p: Point, size: Point): void {
+    const img = this.images.get(frames[this.frame % frames.length]);
+    if (img) this.ctx.drawImage(img, p.x - size.x / 2, p.y - size.y / 2, size.x, size.y);
+  }
+
+  private drawActors(w: World, upper: boolean): void {
+    const actors: Actor[] = [...w.sheep, ...w.dogs];
+    for (const a of actors) if (!a.underwater) this.drawActor(w, a, "shadow", upper);
+    for (const a of actors) this.drawActor(w, a, "body", upper);
+    for (const a of actors) this.drawActor(w, a, "head", upper);
+  }
+
+  private drawActor(w: World, a: Actor, part: Part, upper: boolean): void {
+    if (a.upper !== upper) return;
+    const name = part === "shadow" ? a.images.shadow : part === "head" ? a.images.head : a.underwater ? a.images.bodyUnderwater : a.images.body;
+    const img = this.images.get(name);
+    if (!img) return;
+    const half = a.big ? 32 : 16;
+    const c = this.ctx;
+    c.save();
+    c.translate(a.position.x + (part === "shadow" ? w.level.shadowOffset.x : 0), a.position.y + (part === "shadow" ? w.level.shadowOffset.y : 0));
+    c.rotate(a.orientation);
+    c.drawImage(img, -half, -half, half * 2, half * 2);
+    c.restore();
+  }
+
+  /** dashed red ring: 18 segments of 10°, turning slowly */
+  private drawPen(p: Point, r: number): void {
+    const c = this.ctx;
+    c.save();
+    c.translate(p.x, p.y);
+    c.rotate((this.ringRotation * Math.PI) / 180);
+    c.strokeStyle = "rgba(255,0,0,0.3)";
+    c.lineWidth = 6;
+    for (let i = 0; i < 18; i++) {
+      c.beginPath();
+      c.arc(0, 0, r, (i * 2 * Math.PI) / 18, ((i * 2 + 1) * Math.PI) / 18);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  private offScreen(w: World, p: Point, r: number): boolean {
+    return p.x + r < -w.offset.x || p.x - r > -w.offset.x + DISPLAY.width || p.y + r < -w.offset.y || p.y - r > -w.offset.y + DISPLAY.height;
+  }
+
+  /** arrow on the screen edge, pointing to something off screen */
+  private drawArrow(w: World, target: Point, img: HTMLImageElement | null): void {
+    if (!img) return;
+    const W = DISPLAY.width;
+    const H = DISPLAY.height;
+    const c0 = { x: W / 2, y: H / 2 };
+    const p = { x: target.x + w.offset.x, y: target.y + w.offset.y };
+    const nw = { x: 15, y: 15 };
+    const ne = { x: W - 15, y: 15 };
+    const se = { x: W - 15, y: H - 15 };
+    const sw = { x: 15, y: H - 15 };
+    const hit = { x: 0, y: 0 };
+    if (isIntersectionSS(c0, p, nw, ne, hit) || isIntersectionSS(c0, p, ne, se, hit)
+      || isIntersectionSS(c0, p, se, sw, hit) || isIntersectionSS(c0, p, sw, nw, hit)) {
+      const c = this.ctx;
+      c.save();
+      c.translate(hit.x, hit.y);
+      c.rotate(Math.atan2(p.y - c0.y, p.x - c0.x));
+      c.drawImage(img, -16, -16, 32, 32);
+      c.restore();
+    }
+  }
+
+  private drawTimer(w: World): void {
+    const t = w.level.style.timer;
+    const c = this.ctx;
+    const x = t.x;
+    const y = DISPLAY.height - t.y;
+    const left = w.timeLeft;
+    const fraction = Math.max(0, left / w.timeLimit);
+    c.save();
+    c.strokeStyle = left < 10 ? "rgba(255,0,0,0.7)" : "rgba(0,0,255,0.7)";
+    c.lineWidth = t.totalWidth;
+    c.beginPath();
+    c.arc(x, y, t.totalR, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
+    c.stroke();
+    const img = this.images.get(w.level.style.images.timer);
+    if (img) c.drawImage(img, x - 32, y - 32, 64, 64);
+    c.restore();
+  }
+
+  /** small map of the level, when it is larger than the screen */
+  private drawMap(w: World): void {
+    const W = DISPLAY.width;
+    const H = DISPLAY.height;
+    if (w.size.x <= W && w.size.y <= H) return;
+    const c = this.ctx;
+    const x = W - w.size.x / 10 - 5;
+    const y = 5;
+    c.save();
+    c.fillStyle = "rgba(0,0,0,0.3)";
+    c.fillRect(x, y, w.size.x / 10, w.size.y / 10);
+    c.strokeStyle = "rgba(255,0,0,0.7)";
+    c.lineWidth = 1;
+    c.strokeRect(x - w.offset.x / 10, y - w.offset.y / 10, W / 10, H / 10);
+    const dot = (p: Point, color: string, size: number) => {
+      c.fillStyle = color;
+      c.fillRect(x + p.x / 10 - size / 2, y + p.y / 10 - size / 2, size, size);
+    };
+    for (const s of w.sheep) if (!s.movingObstacle) dot(s.position, "rgba(255,255,255,0.6)", 1.5);
+    for (const d of w.dogs) dot(d.position, "rgba(77,26,26,0.6)", 3);
+    for (const b of w.bonuses) if (b.active) dot(b.position, "rgba(255,255,0,0.6)", 3);
+    c.strokeStyle = "rgba(255,0,0,0.6)";
+    for (const o of w.objectives) {
+      c.beginPath();
+      c.arc(x + o.position.x / 10, y + o.position.y / 10, o.r / 10, 0, 2 * Math.PI);
+      c.stroke();
+    }
+    c.restore();
+  }
+}

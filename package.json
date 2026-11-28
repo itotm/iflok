@@ -1,0 +1,18 @@
+{
+  "name": "iflok-monorepo",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "typecheck": "tsc -p packages/engine && tsc -p scripts && pnpm --filter @iflok/web check",
+    "test": "node --test packages/engine/test/*.test.ts",
+    "import-classic": "node scripts/import-classic.ts",
+    "dev": "pnpm --filter @iflok/web dev",
+    "build": "pnpm --filter @iflok/web build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2"
+  },
+  "packageManager": "pnpm@12.18.0"
+}
