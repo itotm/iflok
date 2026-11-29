@@ -2,6 +2,3 @@ node_modules/
 dist/
 *.log
 .DS_Store
-# graphics and sounds imported from the archive (see scripts/import-classic.ts):
-# not committed until their licence is settled
-apps/web/public/classic/

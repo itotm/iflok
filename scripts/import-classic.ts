@@ -2,12 +2,13 @@
 // - converts the level database (progetto/iFlok.db) into
 //   packages/engine/levels/classic.json, keeping every value unchanged;
 // - copies the images used by the levels (normal and @2x) and converts the
-//   sounds to MP3 in apps/web/public/classic/.
+//   sounds to MP3 in apps/web/public/classic/;
+// - converts the 2010 presentation video to MP4 for the start page.
 //
 //   node scripts/import-classic.ts [path of iflok-archivio]
 //
 // Default path: ../iflok-archivio next to this repository, or $IFLOK_ARCHIVE.
-// Needs Node.js >= 22.18 (node:sqlite) and ffmpeg for the sounds.
+// Needs Node.js >= 22.18 (node:sqlite) and ffmpeg for sounds and video.
 
 import { DatabaseSync } from "node:sqlite";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -205,6 +206,16 @@ for (const [src, dest] of extra) {
   if (existsSync(p)) copyFileSync(p, join(siteDir, dest));
   else missing.push(src);
 }
+
+// the 2010 presentation video (gameplay in the iPhone simulator), for the start page:
+// H.264 + AAC in MP4, playable everywhere, and its first frame as poster
+const video = join(archive, "grafica", "Gianlu", "presentazione", "iFLok presentazione.mov");
+if (existsSync(video)) {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", video, "-c:v", "libx264", "-preset", "slow", "-crf", "26",
+    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", join(siteDir, "presentazione.mp4")]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", "1", "-i", video, "-frames:v", "1", "-q:v", "4",
+    join(siteDir, "presentazione.jpg")]);
+} else missing.push("iFLok presentazione.mov");
 
 console.log(`${imageNames.size} images, ${soundNames.size} sounds -> apps/web/public/classic`);
 if (missing.length) console.log(`missing: ${missing.join(", ")}`);

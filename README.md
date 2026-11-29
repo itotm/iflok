@@ -27,21 +27,34 @@ Status: early work. The plan (in Italian) is in [docs/PIANO.md](docs/PIANO.md).
 
 ## Running it
 
-Node.js ≥ 22.18 and pnpm. Graphics and sounds are not in this repository yet:
-they are imported from the archive of the original project (`ffmpeg` converts
-the sounds).
+Node.js ≥ 22.18, pnpm and Git LFS (graphics and sounds are stored with LFS).
+`pnpm import-classic` regenerates levels, graphics and sounds from the archive
+of the original project (`ffmpeg` converts the sounds); it is only needed when
+the import changes.
 
 ```sh
 pnpm install
-pnpm import-classic ../iflok-archivio   # levels, graphics and sounds
 pnpm dev                                # site at http://localhost:5173
 pnpm test
 pnpm typecheck
 ```
 
+## Credits
+
+The 2010 game was made by Fabrizio Ferrari and Giuseppe Neri (development)
+and Gianluca Guarini and Tiziana Pinciroli (graphics), with sounds by
+[dobroide](https://freesound.org/people/dobroide/) from freesound.org.
+
 ## License
 
-Code: GNU GPL version 3 or later (see [LICENSE](LICENSE)). The licence of the
-graphics and sounds is still to be settled.
+- **Code**: GNU GPL version 3 or later (see [LICENSE](LICENSE)).
+- **Graphics** (the images in `apps/web/public/classic/img` and
+  `apps/web/public/classic/site`, including the presentation video):
+  © Gianluca Guarini and Tiziana Pinciroli, licensed under
+  [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+  (see [LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt)).
+- **Sounds and music** (`apps/web/public/classic/snd`): by [dobroide](https://freesound.org/people/dobroide/)
+  from freesound.org, licensed under
+  [Creative Commons Sampling Plus 1.0](https://creativecommons.org/licenses/sampling+/1.0/).
 
 Developed with the help of an LLM.

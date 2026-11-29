@@ -1,22 +1,22 @@
 # iFlok per il web: piano di sviluppo
 
-Stato: bozza del 28 novembre 2026. Le domande aperte sono alla fine (sezione 8), numerate: si possono rispondere tutte insieme ("1a, 2 sì, 3b…"). Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
+Stato: 29 novembre 2026. Le decisioni prese sono nella sezione 8 (numerate **D n** come le domande), le domande ancora aperte nella sezione 9. Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
 
 ## 1. Obiettivo
 
-Un sito che gira tutto nel browser, senza server e senza account, con quattro parti:
+Un sito che gira tutto nel browser, senza server di gioco e senza account, con quattro parti:
 
-1. **Presentazione** del progetto del 2010: storia, schermate, recensione, video.
-2. **iFlok 2010**: la versione 2.0 per iPhone, giocabile com'era, installabile sul telefono come app (PWA) e utilizzabile offline.
-3. **Editor dei livelli** nel browser, con prova immediata, salvataggio, esportazione e condivisione.
-4. **iFlok moderno**: livelli più grandi, la grafica mai usata (lupo, galline, toro, animali sott'acqua…), e i livelli fatti con l'editor.
+1. **Presentazione** del progetto del 2010: storia, crediti, schermate, recensione, video.
+2. **iFlok 2010**: la versione 2.0 per iPhone, giocabile com'era (difetti compresi), installabile su telefoni e tablet come app (PWA) e utilizzabile offline.
+3. **Editor dei livelli** nel browser, su PC e tablet, con prova immediata, salvataggio, esportazione e condivisione con file.
+4. **iFlok moderno**: livelli più grandi, la grafica mai usata (lupo, galline, toro, animali sott'acqua…), i livelli fatti con l'editor, i difetti del 2010 corretti, e il **multigiocatore in rete locale**: ognuno con il suo dispositivo, collegati con un QR code.
 
-Principi, presi da paintarena:
+Principi:
 
-- stesse tecnologie: monorepo pnpm, TypeScript 7, motore in TypeScript puro senza dipendenze, sito in Svelte 5 + Tailwind CSS 4 + Vite 8, test con `node --test`, pubblicazione statica (GitHub Pages quando il repo sarà pubblico);
-- niente che lasci il dispositivo: progressi e livelli in localStorage/IndexedDB, condivisione con file e link; nessun tracciamento;
-- licenza del codice GNU GPL 3 o successiva; grafica e suoni con una licenza da decidere **[D 1, D 3]**;
-- interfaccia in italiano e inglese **[D 10]**.
+- stesse tecnologie di paintarena: monorepo pnpm, TypeScript 7, motore in TypeScript puro senza dipendenze, sito in Svelte 5 + Tailwind CSS 4 + Vite 8, test con `node --test`, sito statico;
+- **niente online**: nessun server di gioco, nessuna classifica, nessun account, nessun tracciamento; progressi e livelli restano sul dispositivo; si condivide con file (e QR code quando ci stanno); il multigiocatore passa solo dalla rete locale;
+- licenze: codice GNU GPL 3 o successiva; grafica Creative Commons BY-SA 4.0 (con il consenso dei due grafici); suoni Creative Commons Sampling Plus 1.0;
+- interfaccia in italiano e inglese.
 
 ## 2. Cosa c'è nell'archivio (analisi)
 
@@ -30,6 +30,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - **Regole**: tempo limite = tempo dell'oro × 4/3/2 (minimo 60/45/30 s); medaglie oro/argento/bronzo in base al rapporto con il tempo dell'oro; record e livelli sbloccati per difficoltà; bonus "osso" che dopo 30 s può comparire in uno di 5 punti per 15 s e aggiunge 60 s.
 - **Controlli**: tocco (il cane corre verso il dito), d-pad sullo schermo, accelerometro.
 - **Animali nel database**: pecora, pecora nera, agnello, montone, tre mucche, toro. Agnello e montone hanno i parametri ma non compaiono in nessun livello; due mucche e il toro non hanno nemmeno i parametri: mai usati. Le mucche usate sono "ostacoli mobili": si muovono come le pecore ma non vanno portate nel recinto.
+- **Crediti** (schermata "credits" dell'app, `MainWindow.xib`): sviluppo Fabrizio Ferrari e Giuseppe Neri; grafica Gianluca Guarini e Tiziana Pinciroli; suoni da freesound.org (utente dobroide), licenza Creative Commons Sampling Plus 1.0. Sotto, i collegamenti a sito, mail, Twitter, Facebook e YouTube del 2010.
 - **Editor .NET** (C#, Castle ActiveRecord, NHibernate, Tao.OpenGl): carica le immagini del livello, ci si disegnano sopra gli elementi, simulatore integrato. È il modello per l'editor web.
 
 ### 2.2 Materiale non usato (per il moderno)
@@ -41,147 +42,292 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 ### 2.3 Presentazione
 
-- Recensione: "iFlok – La recensione completa di iPhoneItalia", https://www.iphoneitalia.com/?p=121025 (il sito blocca la lettura automatica: serve il testo **[D 4]**).
-- Video: Vimeo 17757564 (dal sito del 2010), canale YouTube `iflokapp` con i video `LiFkW43F0GQ` e `b1hXuGhnxJc` **[D 5]**.
-- App Store: id 376703601 (iFlok) e 407726892 (probabilmente iFlok Free) **[D 6]**.
+- Recensione: "iFlok – La recensione completa di iPhoneItalia", https://www.iphoneitalia.com/?p=121025: solo titolo, una riga e il collegamento.
+- Video: i due video del canale YouTube `iflokapp`: "iFlok" (`LiFkW43F0GQ`) e "iFlok 2.0" (`b1hXuGhnxJc`), nella pagina con caricamento al clic da youtube-nocookie e il collegamento "Apri su YouTube". In più `grafica/Gianlu/presentazione/iFLok presentazione.mov` (51 s, 640×480: partita nel simulatore iPhone, menu, livelli con fiume e muretti), ospitato nel sito: `import-classic` lo converte in MP4 (1,7 MB) con l'immagine di copertina. È anche il riferimento per il confronto di fedeltà (F0).
+- App Store: id 376703601 (iFlok, 1.0 il 15 giugno 2010 con 20 livelli, 2.0 a novembre 2010 con 40) e 407726892 (iFlok Free: gratuita, i primi 10 livelli).
 - Sito del 2010 (`Sito/SitoDefinitivo_1.0`): schermate, intestazione, icone.
-- Traccia della presentazione: motivazioni, scelte tecniche, tempi ("app pubblicata entro 3 mesi; in realtà: 1 anno e mezzo").
+- Traccia della presentazione: motivazioni, scelte tecniche, tempi ("app pubblicata entro 3 mesi; in realtà: 1 anno e mezzo"), suoni scelti con licenza Creative Commons Sampling Plus per evitare problemi di diritti.
 
-## 3. Cosa è già fatto (28/11/2026)
+## 3. Cosa è già fatto
+
+28/11/2026:
 
 - Monorepo `iflok` con la struttura di paintarena e licenza GPL 3.
 - `packages/engine`: porting fedele della simulazione (`world.ts`, `math.ts`), formato dei livelli (`level.ts`), numeri casuali con seme (stessa partita a parità di seme e di input).
-- `scripts/import-classic.ts`: converte `iFlok.db` in `packages/engine/levels/classic.json` (40 livelli, valori invariati) e copia immagini e suoni (MP3) in `apps/web/public/classic/`. Le immagini e i suoni non sono nel repo finché la licenza non è decisa **[D 21]**: si rigenerano dall'archivio.
+- `scripts/import-classic.ts`: converte `iFlok.db` in `packages/engine/levels/classic.json` (40 livelli, valori invariati) e copia immagini e suoni (MP3) in `apps/web/public/classic/`.
 - Test: i 40 livelli si caricano su tutte le difficoltà, determinismo, nessun animale fuori dal campo o con coordinate non valide, scadenza del tempo, fuga delle pecore dal cane, medaglie.
 - Prototipo del sito: pagina di presentazione (bozza), scelta del livello con difficoltà, record e medaglie, gioco completo su canvas (tocco, mouse, tastiera), suoni e musica, pausa, schermate di fine, manifest per l'installazione.
+
+29/11/2026:
+
+- Grafica e suoni del 2010 nel repository con Git LFS (`.gitattributes`), non più esclusi da `.gitignore`.
+- Pagina di presentazione: "quattro amici", data della 1.0, iFlok Free, crediti dall'app, i due video YouTube.
+- Studio del multigiocatore in rete locale (sezione 4.7) e analisi dei difetti del 2010 (sezione 10).
+- Licenze nel README (grafica CC BY-SA 4.0 con il testo in `LICENSES/`, suoni CC Sampling Plus 1.0) e crediti.
+- Video della presentazione del 2010 nel sito (MP4 generato da `import-classic`).
+- Workflow CI `.github/workflows/pages.yml`.
 
 ## 4. Architettura
 
 ### 4.1 Motore (`packages/engine`)
 
 - Simulazione a passi fissi di 1/30 s; il disegno segue il refresh dello schermo. Il tempo di gioco si conta in passi, non in tempo reale: niente sorprese se il telefono rallenta, e le partite sono riproducibili.
-- Modalità **classica** bloccata: stessi calcoli dell'originale, anche dove sono strani, per avere lo stesso comportamento delle pecore **[D 9]**.
-- Modalità **moderna** come estensione: nuovi attori e regole attivati dal formato di livello v2, senza toccare il comportamento classico.
-- Partite registrabili: seme + input per passo → replay, "fantasma" del record, verifica di un record condiviso.
+- Modalità **classica** bloccata: stessi calcoli dell'originale, anche dove sono strani o sbagliati (sezione 10), per avere lo stesso comportamento delle pecore.
+- Modalità **moderna** come estensione: nuovi attori, regole e correzioni dei difetti attivati dal formato di livello v2, senza toccare il comportamento classico.
+- Partite registrabili: seme + input per passo → replay e "fantasma" del record.
+- **Trigonometria propria** (`sin`, `cos`, `atan2` in TypeScript, con sole operazioni aritmetiche). Oggi il motore usa `Math.sin`, `Math.cos` e `Math.atan2`, che lo standard JavaScript non obbliga a dare lo stesso risultato su tutti i browser: Chrome, Safari e Firefox possono differire nell'ultima cifra, e su una partita di migliaia di passi la differenza cresce fino a cambiare l'esito. Con funzioni proprie (e `Math.sqrt`, che invece è esatto ovunque) lo stesso replay dà lo stesso risultato su ogni dispositivo. Per la fedeltà non cambia nulla: l'originale lavorava in `float` a 32 bit, quindi non era comunque riproducibile al bit.
 
 ### 4.2 Formato dei livelli
 
-- Un file JSON (`.iflok`), con catalogo dei tipi e lista di livelli ("pacchetto"); v1 = classico (già fatto), v2 = moderno.
+- JSON con catalogo dei tipi e lista di livelli ("pacchetto"); v1 = classico (già fatto), v2 = moderno.
 - v2: niente immagini disegnate a mano; il livello è composto da terreno (tessere o riempimenti), decorazioni (sprite dal catalogo, con ombra automatica), elementi di gioco (recinti, ostacoli, fango, acqua, ponti, cibo, bonus), animali. Gli ostacoli possono essere legati alle decorazioni (un masso porta con sé il suo cerchio di collisione), così nell'editor si piazza un masso e basta.
 - Validazione con messaggi chiari (in it/en) al caricamento e nell'editor.
-- I livelli classici si possono aprire nell'editor come base da modificare **[D 12]**.
+- I livelli classici si aprono nell'editor come base: si modifica sempre una copia, la campagna del 2010 non si può alterare.
 
 ### 4.3 Sito (`apps/web`)
 
-- Svelte 5, Tailwind 4, rotte con `#` come paintarena: `#home`, `#classic`, `#editor`, `#modern`, `#play/<livello condiviso>`.
+- Svelte 5, Tailwind 4, rotte con `#` come paintarena: `#home`, `#classic`, `#editor`, `#modern`, `#join/<codice>` (multigiocatore).
 - Disegno su Canvas 2D; WebGL solo se i livelli grandi del moderno lo richiedono (da misurare).
 - Audio con Web Audio (sbloccato al primo tocco, obbligatorio su iOS).
 - Salvataggi: localStorage per impostazioni e progressi, IndexedDB per i livelli dell'utente.
+- Testi in italiano e inglese, lingua scelta dal browser e modificabile.
 
 ### 4.4 App installabile (PWA)
 
 - Manifest (fatto), service worker con precache del gioco 2010 (codice + grafica + suoni, obiettivo < 10 MB dopo l'ottimizzazione), cache a richiesta per il moderno, avviso quando c'è una versione nuova.
-- Android/desktop: pulsante "Installa" (evento `beforeinstallprompt`); iOS: istruzioni "Condividi → Aggiungi alla schermata Home".
+- Android/desktop: pulsante "Installa" (evento `beforeinstallprompt`); iOS e iPadOS: istruzioni "Condividi → Aggiungi alla schermata Home".
 - Durante il gioco: schermo intero, niente scroll/zoom del browser, schermo sempre acceso (Wake Lock), pausa automatica quando l'app va in background.
-- Verticale per il 2010 (con bande ai lati sugli schermi più larghi), anche orizzontale per il moderno **[D 16]**.
+- Telefoni, tablet e PC. Il 2010 in verticale (con bande ai lati sugli schermi più larghi) e a 30 fps fissi; il moderno anche in orizzontale e a tutto schermo su PC, a 30 fps o al massimo dello schermo.
+- Service worker, fotocamera (per il QR) e installazione richiedono HTTPS: per le prove sui telefoni in rete locale il server di sviluppo gira in HTTPS con un certificato locale (il telefono chiede di accettarlo una volta).
 
 ### 4.5 Grafica e suoni
 
 - `import-classic` (fatto) per il 2010; da aggiungere: ritaglio delle immagini dei livelli (oggi sono texture quadrate a potenza di 2, con spazio vuoto), conversione in WebP con PNG di riserva, atlante degli sprite.
 - `import-modern` (da fare): prende i componenti da `grafica/` dell'archivio, li ritaglia e scala (1x/2x), genera il catalogo v2.
 - Suoni in MP3 (compatibili ovunque); per il moderno eventualmente Opus con MP3 di riserva.
+- Grafica nuova per il moderno: prevista, si deciderà più avanti cosa e chi.
 
 ### 4.6 Condivisione senza server
 
-- Esporta/importa file `.iflok` (anche trascinandolo sulla pagina).
-- Link con il livello dentro: JSON compresso (deflate) in base64url dopo `#play/`; la parte dopo `#` non arriva mai al server. Un livello v2 normale sta in pochi KB.
-- Sul telefono: condivisione nativa (Web Share API) di link o file; QR code per passare un livello da PC a telefono.
-- Record condivisibili come link (livello + replay): chi lo apre vede il fantasma e può verificarne il tempo **[D 17]**.
-- Galleria opzionale: un repository di livelli (JSON statici) con proposte via pull request **[D 13]**.
+- **File archivio** `.iflok`: uno ZIP con `pack.json` (uno o più livelli) e, in futuro, anteprime ed eventuali immagini. Si scarica dall'editor o dal gioco e si ricarica con "Apri file" o trascinandolo sulla pagina. Sul telefono anche con la condivisione nativa (Web Share API con file), che lo passa all'app scelta dall'utente.
+- **QR code** quando il livello compresso ci sta: un QR letto da uno schermo è affidabile fino a circa 1-1,5 KB di dati binari; un livello piccolo v2 ci sta, uno grande no. Si mostra il QR solo se il livello ci sta, altrimenti solo il file. Più avanti, se serve: QR animato (sequenza di codici, come fanno alcune app di trasferimento offline).
+- Record e replay: si esportano e si importano come file, insieme al livello; chi li apre vede il fantasma.
+- Nessuna galleria online.
+
+### 4.7 Multigiocatore in rete locale (moderno)
+
+**Obiettivo.** Due giocatori (in prospettiva fino a 4), ognuno col suo dispositivo (telefono, tablet, PC), sulla stessa rete. Uno crea la partita, l'altro la raggiunge inquadrando un QR code; poi restano sincronizzati per tutta la partita. Nessun server, nemmeno per il collegamento.
+
+**Il vincolo.** Una pagina web non può fare da server: non può aprire una porta né accettare connessioni (niente socket in ascolto, WebSocket e WebTransport richiedono un server, Web Bluetooth non c'è su iOS). L'unico canale diretto tra due browser è **WebRTC** con un *data channel*. WebRTC però deve prima scambiare tra i due dispositivi una "descrizione" (offerta e risposta) con le credenziali e gli indirizzi: di solito lo fa un server di segnalazione. Qui lo fanno i **QR code**: la descrizione passa dallo schermo di uno alla fotocamera dell'altro.
+
+**Quanti QR.** Due, uno per verso. Ogni dispositivo deve conoscere l'impronta del certificato cifrato dell'altro (DTLS) e le sue credenziali di collegamento (ICE): il certificato non si può né scegliere né copiare da un dispositivo all'altro, quindi un solo QR non basta. Lo schema:
+
+1. **Chi ospita** sceglie "Crea partita". Il dispositivo accende la fotocamera (servirà al passo 3), prepara l'offerta WebRTC, aspetta di aver raccolto gli indirizzi e mostra il **QR 1**: un indirizzo `https://…/#join/<offerta compatta>`, con accanto il riquadro della fotocamera.
+2. **Chi si unisce** inquadra il QR 1, con la fotocamera di sistema (si apre il sito alla pagina della partita, anche se non l'aveva mai aperto) o con il lettore dentro l'app. Il dispositivo prepara la risposta e mostra il **QR 2**.
+3. Chi ospita inquadra il QR 2 con la fotocamera già accesa. La connessione si apre in uno o due secondi; da lì tutto passa dal data channel e i QR non servono più.
+
+Per la terza persona (fino a 4): chi ospita mostra un nuovo QR 1, perché ogni collegamento ha la sua offerta (topologia a stella, l'ospite al centro).
+
+**Quanto è grande un QR.** La descrizione completa (SDP) di un data channel è di circa 500-700 caratteri: si legge, ma il QR diventa fitto. Non serve mandarla tutta: basta un formato compatto da cui ricostruire la SDP dall'altra parte (gli altri campi sono fissi):
+
+| Campo | Byte |
+|---|---|
+| versione del protocollo, ruolo, numero della partita | 4 |
+| credenziali ICE (ufrag e password) | 28-40 |
+| impronta del certificato (SHA-256) | 32 |
+| indirizzi: IPv4 + porta (6 byte) o nome mDNS (16 + 2) | 6-18 ciascuno, al massimo 3-4 |
+| **totale** | **circa 80-140** |
+
+Codificati in base64url dentro l'indirizzo sono circa 150-220 caratteri: un QR versione 7-10, che qualunque telefono legge da uno schermo in un attimo. (Lo stesso principio è descritto nella proposta QWBP del gennaio 2026, che però non ha un'implementazione di riferimento né prove sui browser: conviene un formato nostro, semplice, collaudato sui nostri dispositivi. VDO.Ninja usa lo stesso trucco con SDP più lunghe.)
+
+**Gli indirizzi locali.** Per privacy, Chrome e Safari non mostrano l'IP locale nelle descrizioni WebRTC: lo sostituiscono con un nome casuale `….local` che l'altro dispositivo deve risolvere via mDNS (multicast). È il punto più fragile: alcune reti bloccano il multicast, e la risoluzione mDNS non è garantita su tutti i sistemi. Ma c'è un'eccezione documentata: **se la pagina ha il permesso della fotocamera, Chrome mostra l'IP vero**, e Safari lo mostra mentre la fotocamera è in uso. Lo schema sopra ne approfitta: chi ospita accende la fotocamera *prima* di preparare l'offerta, quindi il QR 1 contiene l'IP vero; chi si unisce lo raggiunge direttamente, e anche se la sua risposta contiene solo un nome `.local`, il collegamento funziona lo stesso, perché ICE impara l'indirizzo dell'altro dal primo pacchetto ricevuto ("peer reflexive"). Quindi basta che uno dei due abbia l'IP vero.
+
+**La sincronizzazione.** Due modi possibili:
+
+- *Lockstep deterministico*: ognuno simula la stessa partita e ci si scambiano solo i comandi. Poco traffico, ma richiede che i due browser calcolino gli stessi numeri al bit (vedi la trigonometria propria, 4.1), si ferma se un pacchetto ritarda, e un solo errore separa le due partite per sempre.
+- *Ospite autorevole* (**scelto**): solo chi ospita simula; chi si unisce manda i suoi comandi (dove punta il dito, d-pad, inclinazione) e riceve lo stato a ogni passo di simulazione, cioè 30 volte al secondo. Lo disegna con una piccola interpolazione (circa 33-66 ms) e prevede in locale il proprio cane, così il cane risponde subito al dito. In rete locale il ritardo è di pochi millisecondi e il traffico è minimo: 200 animali con posizione e direzione quantizzate sono circa 1,2 KB per aggiornamento, 30 KB/s. È robusto (nessuna divergenza possibile) ed è lo stesso schema per 2 o 4 giocatori.
+
+Il ritmo: la simulazione va sempre a 30 passi al secondo, come nel 2010 (le velocità di cane e pecore sono tarate su quel passo), su ogni dispositivo e qualunque sia la frequenza dello schermo. Chi ospita manda un aggiornamento a ogni passo, quindi 30 al secondo: non c'è un limite di messaggi, un data channel in rete locale ne regge migliaia al secondo, e 30 è semplicemente il ritmo della simulazione. Il disegno del moderno ha due modalità, 30 fotogrammi al secondo o la frequenza massima dello schermo (60/120 Hz) con interpolazione; la versione 2010 resta fissa a 30. In ogni caso le partite restano sincronizzate.
+
+Due canali sullo stesso collegamento: uno *senza ritrasmissione e non ordinato* per stato e comandi (un aggiornamento perso è già vecchio), uno *affidabile e ordinato* per gli eventi (avvio, pausa, fine, invio del livello). Il livello lo manda chi ospita, così si possono giocare anche livelli fatti con l'editor che l'altro non ha. Ognuno ha la sua inquadratura: sui livelli grandi la vista segue il proprio cane.
+
+**Interruzioni.** Se un dispositivo va in background o si blocca lo schermo, la partita va in pausa per entrambi (con Wake Lock lo schermo resta acceso). Se il collegamento cade, si prova a riprenderlo per qualche secondo; altrimenti si rifà l'abbinamento con i QR e si riparte dallo stato salvato dall'ospite.
+
+**Sicurezza.** Il collegamento è cifrato (DTLS) e verificato con l'impronta del certificato letta dal QR: il dispositivo con cui si gioca è proprio quello di cui si è inquadrato il codice. Ogni offerta vale per un solo collegamento e scade dopo qualche minuto. Nessun dato esce dalla rete locale.
+
+**Cosa serve.**
+- Lettura dei QR: `BarcodeDetector` dove c'è (Chrome su Android, ChromeOS, macOS), altrimenti una libreria caricata solo per il multigiocatore (Safari su iPhone/iPad e Firefox non hanno `BarcodeDetector`; candidate: `zxing-wasm` o `jsQR`, licenze MIT e Apache 2.0, compatibili con la GPL).
+- Generazione dei QR: piccola libreria (es. `qrcode-generator`, MIT) o un generatore nostro.
+- Fotocamera su entrambi i dispositivi se ci si unisce con il lettore dell'app; con la fotocamera di sistema per il QR 1, quella dell'app serve solo a chi ospita. Un PC senza webcam può solo unirsi, e il QR 2 non ha modo di tornare indietro: in quel caso il codice della risposta si copia e incolla (passandolo come si preferisce, anche mandandolo a sé stessi).
+
+**Limiti noti.**
+- Le reti "ospiti" e molte reti pubbliche isolano i dispositivi tra loro: lì non funziona. Soluzione semplice: l'hotspot di uno dei telefoni.
+- PC e telefono su sottoreti diverse (es. PC via cavo su un router, telefono sul Wi-Fi di un altro): non si vedono.
+- Da verificare sui dispositivi veri: Safari su iPhone/iPad (nel browser e da app installata), Android, Firefox; reti con e senza multicast; l'hotspot.
+
+**Primo passo: una pagina di prova** (`#lan`, prima del multigiocatore vero): abbinamento con i due QR, informazioni sul collegamento (tipo di indirizzi usati, ritardo andata e ritorno), due puntini che si muovono in sincronia. Si prova con la matrice PC Chrome/Firefox, Android Chrome, iPhone e iPad Safari, su Wi-Fi di casa, hotspot e rete ospiti. Se un caso non funziona lo si vede subito, prima di costruirci sopra il gioco.
+
+Fonti: [VDO.Ninja, connessioni senza server](https://docs.vdo.ninja/guides/serverless-connections); [QWBP, QR-WebRTC Bootstrap Protocol](https://magarcia.github.io/qwbp/spec.html); [Chrome, IP locali sostituiti da nomi mDNS, eccezione con permesso getUserMedia](https://groups.google.com/g/discuss-webrtc/c/6stQXi72BEU); [webrtcHacks, "The Minimum Viable SDP"](https://webrtchacks.com/the-minimum-viable-sdp/); [caniuse, BarcodeDetector](https://caniuse.com/mdn-api_barcodedetector).
 
 ## 5. Fasi
 
-Ogni fase finisce con test verdi, sito pubblicabile e questo piano aggiornato.
+Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggiornato.
 
 ### F0. Fondamenta (in gran parte fatto)
 - [x] monorepo, motore, import, test, prototipo
-- [ ] workflow CI (typecheck, test, build) come in paintarena
-- [ ] confronto visivo con il gioco originale (video del 2010, schermate) per verificare la fedeltà: velocità di cane e pecore, comportamento del gregge, orientamento degli sprite
+- [x] grafica e suoni nel repo con Git LFS
+- [x] workflow CI (typecheck, test, build) come in paintarena, con LFS; la pubblicazione su Pages parte solo quando il repo è pubblico (da provare al primo push)
+- [ ] server di sviluppo anche in HTTPS per le prove su telefono e tablet in rete locale
+- [ ] trigonometria propria nel motore (4.1)
+- [ ] confronto visivo con il gioco originale (video del 2010 e `iFLok presentazione.mov`) per verificare la fedeltà: velocità di cane e pecore, comportamento del gregge, orientamento degli sprite
 
 ### F1. iFlok 2010 completo
-- menu originali: titolo, play/choose/how to/credits, scelta livello a gruppi di 5 con i cartelli disegnati, facile/normale/difficile, schermate di pausa, successo e fallimento con i timbri, "all unlocked", aiuto in 3 pagine, crediti **[D 2]**
-- controlli: tocco (fatto), d-pad, inclinazione del telefono (su iOS richiede un permesso) **[D 8]**
-- sblocco dei livelli **[D 7]**, record, medaglie, ultima partita, impostazioni audio e controllo
+- menu originali: titolo, play/choose/how to/credits, scelta livello a gruppi di 5 con i cartelli disegnati, facile/normale/difficile, schermate di pausa, successo e fallimento con i timbri, "all unlocked", aiuto in 3 pagine, crediti
+- controlli: tocco (fatto), d-pad, inclinazione del telefono (su iOS richiede un permesso)
+- sblocco progressivo dei livelli come nel 2010, record, medaglie, ultima partita, impostazioni audio e controllo
 - ottimizzazione di immagini e suoni, prova su telefoni vecchi
 - testi in italiano e inglese
 
 ### F2. App installabile e offline
 - service worker, installazione, aggiornamenti, icone "maskable", schermata di avvio
-- prova su Android (Chrome) e iPhone (Safari), anche senza rete
+- prova su Android (Chrome), iPhone e iPad (Safari), PC, anche senza rete
 
 ### F3. Pagina di presentazione
-- storia e cronologia (2009-2010), chi ha fatto cosa **[D 2, D 6]**
-- schermate, recensione **[D 4]**, video caricato solo al clic o ospitato nel sito **[D 5]**
+- storia e cronologia (2009-2010), i quattro autori, iFlok Free
+- schermate, recensione (titolo e link), video (presentazione del 2010 ospitata nel sito e i due video YouTube)
 - tecnica: come funziona il gregge (con una piccola demo interattiva delle forze, sullo stile dei diagrammi del manuale di paintarena)
 - collegamenti a gioco, editor, moderno e sorgenti
 
-### F4. Editor dei livelli
-- canvas con zoom e spostamento, griglia e aggancio, annulla/ripeti
+### F4. Editor dei livelli (PC e tablet)
+- canvas con zoom e spostamento (anche con due dita sul tablet), griglia e aggancio, annulla/ripeti
 - strumenti: recinto, ostacolo (spezzata) e cerchio, fango (anche "sott'acqua"), ruscello con direzione e forza, ponte, cibo, bonus (5 punti), animali (tipo per tipo), cane, decorazioni (v2) o immagine di sfondo (v1)
 - dimensioni del livello, tempo dell'oro misurato giocando, prova immediata con lo stesso motore, anche per difficoltà
 - controlli di validità (recinto raggiungibile, animali dentro il campo, almeno un cane…)
-- salvataggio nel browser, esportazione e importazione, link di condivisione
-- versione per telefono **[D 18]**
+- livelli classici come base (sempre in copia)
+- salvataggio nel browser, file `.iflok`, QR se il livello ci sta
+- sul telefono niente editor: si gioca e si condivide
 
 ### F5. iFlok moderno
 - livelli composti da componenti (formato v2), ombre automatiche, livelli grandi con zoom (anche con due dita) e mappa
-- nuovi attori **[D 14]**: lupo, galline, toro, agnello, montone; più cani **[D 16]**
+- correzione di tutti i difetti del 2010 (sezione 10)
+- nuovi attori: lupo, galline, toro, agnello, montone, tutti usati nei nuovi livelli. Il lupo nei primi livelli spaventa soltanto le pecore e il cane lo mette in fuga; salendo di livello le mangia (se ne perdi troppe il livello è perso). Il comportamento degli altri si definisce costruendo i livelli.
 - pioggia e altri effetti, acqua animata
 - nuova campagna di livelli + livelli dell'utente + livelli condivisi
 - replay e fantasma del record
-- grafica nuova dove manca qualcosa **[D 15]**
+- grafica nuova dove manca qualcosa (da decidere più avanti)
 
-### F6. Condivisione
-- link, file, Web Share, QR, galleria **[D 13]**
+### F6. Multigiocatore in rete locale
+- pagina di prova `#lan` e prove sui dispositivi (4.7)
+- abbinamento con QR, ospite autorevole, 2 giocatori, poi fino a 4
+- solo sui livelli nuovi, in due modalità: *cooperativa* (un recinto, un gregge, i cani insieme) e *sfida* (un recinto per giocatore: vince chi porta tutte le pecore nel suo, o chi ne ha di più allo scadere del tempo; si possono far uscire le pecore dal recinto dell'avversario e portarle nel proprio; a pari numero è pareggio)
+- prove con PC Linux (con webcam), telefoni Android e iPad nuovo; l'iPad mini vecchio per ora no
 
 ### F7. Pubblicazione
-- repo pubblico, README in inglese e italiano, crediti e licenze di grafica e suoni, pubblicazione su GitHub Pages o dominio **[D 11]**
+- repo pubblico, README in inglese e italiano, crediti e licenze di grafica e suoni
+- fino ad allora solo in locale; poi GitHub Pages come paintarena (workflow già pronto, pubblica solo quando il repo è pubblico), con il dominio `iflok.itotm.org` gestito su Cloudflare; HTTPS, necessario per PWA e fotocamera
+- statistiche di visita dal pannello di Cloudflare: record `iflok.itotm.org` prima "solo DNS" finché GitHub emette il certificato HTTPS, poi "proxied" con SSL "Full"; nessuno script nella pagina
 
 ## 6. Rischi
 
-- **Diritti su grafica, musica e suoni.** Il codice è nostro; la grafica è dei due grafici del progetto; per alcuni suoni la fonte è incerta (alcuni da freesound.org con licenza Sampling+, che non è libera nel senso della GPL). Senza chiarimenti, nel repo pubblico vanno sostituiti **[D 1, D 3]**.
-- **iOS**: audio solo dopo un tocco, permesso per l'inclinazione, PWA con limiti (spazio, niente prompt di installazione).
+- **Licenze miste.** Grafica CC BY-SA 4.0 (i grafici sono d'accordo), suoni CC Sampling Plus 1.0 (uso e ridistribuzione senza scopo di lucro con l'attribuzione: non è una licenza "libera" come la GPL). Va bene, purché nel repo sia scritto chiaramente quale licenza vale per cosa (fatto nel README).
+- **iOS e iPadOS**: audio solo dopo un tocco, permesso per l'inclinazione, PWA con limiti (spazio, niente prompt di installazione), niente `BarcodeDetector`.
+- **Multigiocatore**: reti che isolano i dispositivi o bloccano il multicast; comportamento di Safari da verificare (4.7). Si scopre con la pagina di prova, prima di investirci.
 - **Prestazioni**: livelli grandi con molti animali su telefoni vecchi (il calcolo è quadratico nel numero di animali: va bene fino a qualche centinaio).
 - **Fedeltà**: senza un iPhone dell'epoca il confronto si fa sui video e sulle schermate.
 
-## 7. Prossimi passi proposti
+## 7. Prossimi passi
 
-1. Risposte alle domande della sezione 8.
-2. F0: CI e confronto con i video del 2010.
-3. F1 e F2 insieme: il gioco 2010 completo e installabile è la prima cosa da far provare.
-4. F3 in parallelo appena ci sono testi e crediti.
-5. F4 e F5 dopo, perché condividono il formato v2.
+1. Risposte alle domande della sezione 9.
+2. F0: HTTPS locale, trigonometria propria, confronto con i video.
+3. Pagina di prova del multigiocatore (`#lan`), da provare sui dispositivi: è il punto più incerto, conviene saperlo presto.
+4. F1 e F2 insieme: il gioco 2010 completo e installabile è la prima cosa da far provare.
+5. F3 in parallelo.
+6. F4, F5 e F6 dopo, perché condividono il formato v2.
 
-## 8. Domande
+## 8. Decisioni prese (29/11/2026)
 
-1. **Grafica**: i due grafici del progetto sono d'accordo a pubblicarla? Con quale licenza: a) CC BY-SA 4.0, b) CC BY 4.0, c) GPL 3 come il codice, d) visibile nel sito ma non riutilizzabile?
-2. **Crediti**: quali nomi mettere (nome e cognome, soprannome, link) e chi ha fatto cosa (codice, grafica, musica, livelli, test)?
-3. **Musica e suoni**: sai da dove vengono le musiche (`back1`-`back5`, `menu`) e i versi degli animali? Se non è certo: a) li sostituisco con suoni CC0, b) li tengo solo finché il repo è privato, c) li chiedi tu agli autori.
-4. **Recensione di iPhoneItalia**: il sito blocca la lettura automatica. Mi incolli il testo, o basta riassunto + link? Ci sono altre recensioni o articoli da citare?
-5. **Video**: il Vimeo 17757564 è quello giusto? a) incorporato con caricamento al clic (come nella bozza), b) ospitato nel sito, se hai il file originale (nell'archivio c'è `iFLok presentazione.mov`: è lo stesso?), c) solo link. Uso anche i video YouTube?
-6. **Storia**: sono giusti "tre amici", "1.0 a giugno 2010 con 20 livelli", "2.0 a novembre 2010 con 40"? Cosa conteneva iFlok Free, e va citata?
-7. **Sblocco dei livelli** nel 2010: a) progressivo come allora, b) tutti sbloccati, c) progressivo con l'opzione "sblocca tutti".
-8. **Controlli** del 2010: tutti e tre (tocco, d-pad, inclinazione) o solo tocco + tastiera?
-9. **Fedeltà**: identico all'originale anche nei difetti (es. i livelli 1-2 si possono vincere aspettando) o sono ammesse piccole correzioni?
-10. **Lingue**: italiano e inglese; altre (es. ceco)?
-11. **Pubblicazione**: finché il repo è privato a) solo in locale, b) su un sottodominio tuo con accesso protetto, c) niente fino a quando diventa pubblico. Dopo: GitHub Pages (`itotm.github.io/iflok`) o un dominio (il vecchio iflokapp.com, se è libero)?
-12. **Editor e livelli classici**: i livelli del 2010 si possono aprire nell'editor come base da modificare?
-13. **Galleria di livelli**: basta condividere file e link, o vuoi anche una galleria curata (livelli in un repository, proposte via pull request)?
-14. **Nuovi attori del moderno**: il lupo a) mangia le pecore (se ne perdi troppe il livello è perso), b) le spaventa soltanto e il cane lo mette in fuga; e quali altri: galline (veloci e imprevedibili), toro (carica il cane), agnello (segue la madre), montone?
-15. **Grafica nuova**: per il moderno si usa solo il materiale esistente, o si può aggiungere grafica nuova dove manca (terreno, acqua animata, nuovi elementi)? Se sì, chi la disegna?
-16. **Moderno**: anche in orizzontale e a tutto schermo su PC? Più cani con il multitouch, o due giocatori sullo stesso dispositivo?
-17. **Record**: senza server restano sul dispositivo e si condividono come link con il replay. Va bene così, o in futuro vuoi una classifica online (servirebbe un server)?
-18. **Editor sul telefono**: completo anche sullo smartphone, o sul telefono basta giocare e condividere (editor su tablet e PC)?
-19. **Statistiche di visita**: nessuna, come in paintarena? Il contatore del sito 2010 non lo rimetterei.
-20. **Nome**: "iFlok" e repo `iflok` vanno bene? Serve un sottotitolo?
-21. **Grafica e suoni nel repo**: a) li committo (con Git LFS), b) continuo a generarli dall'archivio con lo script finché la licenza non è decisa.
+| D | Decisione |
+|---|---|
+| 1 | Grafica con licenza Creative Commons BY-SA 4.0; i grafici sono d'accordo. |
+| 2 | Crediti presi dall'app (sezione 2.1). |
+| 3 | Suoni e musiche si usano: Creative Commons Sampling Plus 1.0, tutti di dobroide da freesound.org, come scritto nei crediti del 2010 (D 23). |
+| 4 | Recensione di iPhoneItalia: titolo e collegamento, nient'altro. |
+| 5 | Video incorporati con caricamento al clic, più "Apri su YouTube" in una nuova scheda; il video della presentazione del 2010 ospitato nel sito. |
+| 6 | Quattro amici; 1.0 a giugno 2010 con 20 livelli, 2.0 a novembre 2010 con 40; iFlok Free gratuita con i primi 10 livelli, da citare. |
+| 7 | Sblocco progressivo come nel 2010. |
+| 8 | Tutti e tre i controlli: tocco, d-pad, inclinazione. |
+| 9 | Versione 2010 fedele, difetti compresi; il moderno li corregge tutti (sezione 10, D 25). |
+| 10 | Italiano e inglese. |
+| 11 | Solo in locale finché il repo è privato; poi `iflok.itotm.org`. |
+| 12 | I livelli classici si aprono nell'editor come base; la campagna del 2010 non si può modificare né sostituire. |
+| 13 | Condivisione con un file archivio da scaricare e ricaricare; anche QR quando ci sta. Nessuna galleria. |
+| 14 | Lupo: prima spaventa soltanto, poi, salendo di livello, mangia le pecore. Tutti gli animali compariranno nei nuovi livelli. |
+| 15 | Si aggiungeranno elementi grafici nuovi; cosa e chi, più avanti. |
+| 16 | Telefoni, tablet e PC, anche in orizzontale. Multigiocatore con un dispositivo a testa in rete locale, abbinamento con QR, uno ospita (sezione 4.7). |
+| 17 | Mai niente online: niente classifiche né server. |
+| 18 | Editor solo su PC e tablet. |
+| 19 | Sito su GitHub Pages con dominio su Cloudflare; statistiche dal pannello di Cloudflare con il record "proxied", senza script nella pagina. |
+| 20 | Nome "iFlok" e repo `iflok`. |
+| 21 | Grafica e suoni nel repo con Git LFS. |
+| 22 | Multigiocatore solo sui livelli nuovi, cooperativo e sfida; nella sfida un recinto per giocatore, vince chi porta tutte le pecore nel suo o ne ha di più allo scadere del tempo. |
+| 24 | Dispositivi per le prove: PC Linux, telefoni Android, iPad nuovo. |
+| 26 | Sfida: le pecore si possono far uscire dal recinto dell'avversario e portare nel proprio. |
+| 27 | iPad mini vecchio (modello e iOS sconosciuti): per ora non lo si usa né lo si supporta apposta; eventualmente una prova più avanti. |
+| 28 | Il PC Linux ha la webcam. |
+| 29 | Moderno con due modalità di disegno, 30 fps e massimo; versione 2010 fissa a 30 fps. |
+| 30 | Sfida, parità allo scadere: pareggio. |
+| 25 | Il moderno corregge tutti i difetti della sezione 10. |
+
+## 9. Domande aperte
+
+Nessuna al momento.
+
+## 10. Difetti del gioco del 2010
+
+Analisi del codice originale (`progetto/iFlok/` dell'archivio) e dei 40 livelli, del 29/11/2026, verificata leggendo il codice e simulando con il motore (che riproduce l'originale). La versione 2010 li conserva tutti; il moderno li corregge tutti. Gravità: ●●● alta, ●● media, ● bassa.
+
+### A. Simulazione
+
+| # | Difetto | Dove | Gravità | Correzione nel moderno |
+|---|---|---|---|---|
+| A1 | **Il recinto è una trappola**: nella fascia interna del cerchio la pecora è spinta verso il centro (−100000 in facile, −1000 normale, −500 difficile), legata al cerchio e non allo steccato. Una pecora entrata per caso non esce più; in simulazione, col cane che gira dentro per 10 s, in facile non esce nessuna. È la causa di C1. | `Sheep.m:190-206`, tabella `ObjectiveType` | ●●● | spinta debole o solo verso l'apertura, uscita possibile se il cane spinge |
+| A2 | **Pecore che girano in tondo**: `PseudoGaussian` somma `ceil(sigma)` numeri casuali ma divide per `sigma`; con `sigma` = 3 ±10%, circa metà degli animali fa 4 estrazioni e la media non è più 0. Da soli girano sempre nello stesso verso (5-7 giri in 30 s contro meno di 2). | `MathUtils.m:37-45` | ●● | numero intero di estrazioni o gaussiana vera |
+| A3 | **Collisioni "tutto o niente"**: se la mossa tocca qualcosa l'animale resta fermo e gira. Pecore incastrate negli angoli acuti e contro le mucche (fino a 6,5 s di fila; livelli 34, 37, 40), il cane si ferma di colpo contro una pecora. | `Level.m:528-651`, `Sheep.m:351-367` | ●● | scivolamento lungo la superficie |
+| A4 | **Pecore e mucche si ignorano**: la mucca ha raggio di repulsione 0, quindi nessuno evita l'altro e si incastrano. | `Sheep.m:118-137`, parametri di Mucca1 | ●● | raggio di repulsione per la mucca |
+| A5 | **Il cane fermo scivola via dai muri**: senza tocco si azzera solo l'input, le spinte di muri e sassi restano (fino a 4 px per asse): sotto ~21 px da un muro non si può tenere il cane fermo a chiudere un varco. | `Dog.m:63-101` | ● | spinta solo quando il cane si muove, o collisione vera |
+| A6 | **Il dito copre il cane**: il cane va esattamente sotto il dito; lo spostamento di 40 px era commentato. | `Level.m:427-437` | ●● | bersaglio un po' sopra il dito, o joystick virtuale |
+| A7 | Forza del cibo infinita al contatto: `SatMin(0, …)` non limita niente (manca `SatMinDelta`). In pratica nessun NaN nelle simulazioni. | `Sheep.m:173-188` | ● | `SatMinDelta` come per gli ostacoli |
+| A8 | Minori: `NearFlockEffectDistance`, `WolfMultiplier`, `DangerMultiplier` caricati ma mai usati; con due fanghi sovrapposti conta solo il primo; la spinta lontano dalla foce del ruscello agisce solo nel fango (forse voluto). | `Sheep.m:255, 273-293` | ● | da rivedere con i nuovi attori |
+
+Sospetto non confermato: nella corrente il cane fa fino a 27 px per passo e la collisione guarda solo il punto d'arrivo, quindi potrebbe attraversare un muro sottile; in 360 partite casuali non è mai successo.
+
+### B. Regole
+
+| # | Difetto | Dove | Gravità | Correzione |
+|---|---|---|---|---|
+| B1 | Tempo in secondi reali, simulazione a fotogrammi: su un telefono lento (sotto 30 fps nei livelli grandi) gli animali rallentano e il tempo no. | `MainView.m:492`, `GlView.m:590`, `Bonus.m:586` | ●● (2010) | già corretto nel porting: tempo in passi |
+| B2 | Ogni pausa costa 0,5 s: l'orologio riparte prima dell'animazione di ripresa. | `GlView.m:29, 1026-1048` | ● | già corretto nel porting |
+| B3 | L'osso scade anche durante la pausa. | `Bonus.m:605-611` | ● | già corretto nel porting |
+| B4 | **Osso difficile da prendere**: `distanza² <= r² + 25` mescola un quadrato con una lunghezza: il cane deve arrivare a 11 px dal centro di uno sprite di 32×32, e correndo a 15 px per passo può passargli accanto. | `Dog.m:209-220` | ●● | `(r + raggio dell'osso)²` |
+| B5 | La prima vittoria non mostra mai "nuovo record" (`Min(Time)` su tabella vuota = 0). | `SavesDatabase.m:168-180`, `GlView.m:924-927` | ● | senza record precedente, è un record |
+| B6 | Sblocco separato per difficoltà: finire un livello in difficile non lo sblocca in facile; "all unlocked" compare a ogni vittoria del 40. Più scelta discutibile che errore. | `GlView.m:932-935, 1114` | ● | lo sblocco vale anche per le difficoltà più facili |
+| B7 | Tempo scaduto e vittoria nello stesso fotogramma: vince la sconfitta. | `GlView.m:361-376` | trascurabile | prima il controllo dei recinti |
+
+B1-B3 nel porting sono già diversi dall'originale, per scelta (tempo contato in passi, 4.1): la versione 2010 web è fedele nella simulazione, non nei difetti dovuti all'hardware.
+
+### C. Livelli
+
+| # | Difetto | Gravità | Correzione |
+|---|---|---|---|
+| C1 | **Livelli vinti aspettando** (cane fermo, 30 partite per difficoltà): livello 1 in 1/9/11 partite su 30 (facile/normale/difficile, ~10 s), livello 2 in 26/19/19 (~13-18 s), livello 10 in 2/0/0, livello 25 in 1/0/0. Nei livelli 1-2 succede più spesso in difficile, perché le pecore si muovono di più. | ●●● per 1-2 | A1 corretto e pecore più lontane dal recinto |
+| C2 | **Tempi dell'oro incoerenti** con la difficoltà: livello 3 6/5/6 s, 14 57/50/68, 19 49/61/44, 20 74/91/85, 34 122/152/151, 36 140/128/151; in alcuni livelli la medaglia è più facile in difficile che in normale. Nei livelli 1-2 l'oro è 3-4 s e il limite resta ai minimi di 60/45/30 s. | ● | tempi ricalcolati giocando, con i replay |
+| C3 | Osso dentro il recinto nei livelli 9, 38, 39 (2 punti) e 40 (2 punti): per prenderlo il cane entra e può far uscire le pecore. | ● | punti fuori dal recinto |
+| C4 | Livello 10: una pecora nasce 1 px fuori dal bordo destro (riportata dentro al primo passo). | trascurabile | — |
+
+Controllati senza problemi: nessun animale nasce dentro muri, sassi o recinti; tutte le pecore e tutti i punti dell'osso sono raggiungibili dal cane e collegati al recinto; nessuna pecora viene contata "nel recinto" da dietro lo steccato.
+
+### D. Differenze del porting
+
+Confronto riga per riga di `world.ts` e `math.ts` con `Level.m`, `Sheep.m`, `Dog.m`, `Bonus.m`, `MathUtils.m` e `MedalType.c`: formule, ordine dei calcoli e stranezze sono uguali, nessun errore di porting nel motore. Differenze volute: tempo in passi (B1-B3), numeri casuali con seme (sfc32 al posto di `arc4random`, stesso ordine di estrazione). Nell'interfaccia del prototipo le frecce della tastiera simulano un tocco a 60 px dal cane (il d-pad vero e l'inclinazione arrivano in F1).
+
+Script delle verifiche: fuori dal repo, nella cartella di lavoro del 29/11/2026.
