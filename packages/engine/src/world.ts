@@ -4,10 +4,11 @@
 
 import type { Catalog, Difficulty, DogType, Level, Point, SheepParams, SheepType } from "./level.ts";
 import { Rng } from "./rng.ts";
+import { atan2, log, pow, powLog, sc, sincos } from "./detmath.ts";
 import {
   angleNormalize, atan2P, isIntersectionCC, isIntersectionCS, isIntersectionSS, linearShape, modulusV,
   pseudoGaussian, randomDirection, randomize, sat, satMin, satMinDelta, satThreshold, segmentField,
-  sign, simpleDistance, squareModulus, type LinearShape,
+  sign, simpleDistance, square, squareModulus, type LinearShape,
 } from "./math.ts";
 
 export const STEPS_PER_SECOND = 30;
@@ -76,10 +77,11 @@ class Slider extends LinearItem {
   underwater: boolean;
   constructor(x1: number, y1: number, x2: number, y2: number, upper: boolean, strength: number, effectDistance: number, underwater: boolean) {
     super(x1, y1, x2, y2, upper);
-    this.slideX = strength * Math.cos(this.shape.alpha);
-    this.slideY = strength * Math.sin(this.shape.alpha);
+    sincos(this.shape.alpha);
+    this.slideX = strength * sc.cos;
+    this.slideY = strength * sc.sin;
     this.effectDistance = effectDistance;
-    const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    const length = Math.sqrt(square(x2 - x1) + square(y2 - y1));
     const influence = length / 2 + effectDistance + 50;
     this.squareInfluenceDistance = influence * influence;
     this.underwater = underwater;
@@ -151,8 +153,8 @@ export class Sheep extends Actor {
     this.p = p;
     this.movingObstacle = t.movingObstacle;
     this.playSoundNearDogProbability = randomize(rng, t.playSoundNearDogProbability);
-    this.soundNearDogSquareDistance = randomize(rng, t.soundNearDogDistance) ** 2;
-    this.squareFarFlockEffectDistance = p.farFlockEffectDistance ** 2;
+    this.soundNearDogSquareDistance = square(randomize(rng, t.soundNearDogDistance));
+    this.squareFarFlockEffectDistance = square(p.farFlockEffectDistance);
     this.lastPosition = { x, y };
     this.beforeLastPosition = { x, y };
   }
@@ -167,8 +169,8 @@ export class Dog extends Actor {
   constructor(index: number, x: number, y: number, upper: boolean, t: DogType, rng: Rng) {
     super(index, x, y, t.r, upper, false, t.images, t.sounds, t.playSoundProbability, rng);
     this.t = t;
-    this.squareEffectDistance = t.effectDistance ** 2;
-    this.soundNearSheepSquareDistance = t.soundNearSheepDistance ** 2;
+    this.squareEffectDistance = square(t.effectDistance);
+    this.soundNearSheepSquareDistance = square(t.soundNearSheepDistance);
   }
 }
 
@@ -242,7 +244,7 @@ export class World {
     };
 
     const field = (f: { multiplier: number; exponent: number; effectDistance: number }): Field =>
-      ({ ...f, squareEffectDistance: f.effectDistance ** 2 });
+      ({ ...f, squareEffectDistance: square(f.effectDistance) });
     const circle = (x: number, y: number, r: number, upper: boolean): CircleItem =>
       ({ position: { x, y }, r, squareR: r * r, upper });
 
@@ -370,8 +372,9 @@ export class World {
       if (dog.upper !== o.upper) continue;
       segmentField(dog.position, dog.r, o.shape, o.field.multiplier, o.field.exponent, o.field.effectDistance, o.field.squareEffectDistance, f);
       if (f.weight > 0) {
-        deltaX += sat(-DOG_SATURATION, DOG_SATURATION, f.weight * Math.cos(f.angle));
-        deltaY += sat(-DOG_SATURATION, DOG_SATURATION, f.weight * Math.sin(f.angle));
+        sincos(f.angle);
+        deltaX += sat(-DOG_SATURATION, DOG_SATURATION, f.weight * sc.cos);
+        deltaY += sat(-DOG_SATURATION, DOG_SATURATION, f.weight * sc.sin);
       }
     }
     for (const o of this.circular) {
@@ -380,9 +383,10 @@ export class World {
       if (sq <= o.field.squareEffectDistance) {
         const distance = satMinDelta(Math.sqrt(sq) - dog.r - o.r);
         const direction = atan2P(o.position, dog.position);
-        const weight = o.field.multiplier / distance ** o.field.exponent;
-        deltaX += sat(-DOG_SATURATION, DOG_SATURATION, weight * Math.cos(direction));
-        deltaY += sat(-DOG_SATURATION, DOG_SATURATION, weight * Math.sin(direction));
+        const weight = o.field.multiplier / pow(distance, o.field.exponent);
+        sincos(direction);
+        deltaX += sat(-DOG_SATURATION, DOG_SATURATION, weight * sc.cos);
+        deltaY += sat(-DOG_SATURATION, DOG_SATURATION, weight * sc.sin);
       }
     }
     let slideX = 0;
@@ -409,18 +413,20 @@ export class World {
       direction = dog.orientation;
     } else {
       mod = satThreshold(1, dog.t.linearSpeed, modulusV(deltaX, deltaY));
-      direction = Math.atan2(deltaY, deltaX);
+      direction = atan2(deltaY, deltaX);
     }
     if (dog.inSlider) {
-      const nx = mod * Math.cos(direction) + slideX;
-      const ny = mod * Math.sin(direction) + slideY;
+      sincos(direction);
+      const nx = mod * sc.cos + slideX;
+      const ny = mod * sc.sin + slideY;
       mod = modulusV(nx, ny);
-      direction = Math.atan2(ny, nx);
+      direction = atan2(ny, nx);
     }
     mod *= mudMultiplier;
+    sincos(direction);
     dog.proposedPosition = {
-      x: sat(dog.r, this.size.x - dog.r, dog.position.x + mod * Math.cos(direction)),
-      y: sat(dog.r, this.size.y - dog.r, dog.position.y + mod * Math.sin(direction)),
+      x: sat(dog.r, this.size.x - dog.r, dog.position.x + mod * sc.cos),
+      y: sat(dog.r, this.size.y - dog.r, dog.position.y + mod * sc.sin),
     };
     dog.orientation = direction;
     if (this.gateIntersection(dog.position, dog.proposedPosition)) dog.proposedUpper = !dog.upper;
@@ -454,10 +460,11 @@ export class World {
 
     const modulusRandom = pseudoGaussian(rng, p.modulusVariance) * p.randomMultiplier;
     const directionRandom = s.orientation + randomDirection(rng, p.orientationVariance, p.orientationSaturation);
-    let deltaX = modulusRandom * Math.cos(directionRandom)
+    sincos(directionRandom);
+    let deltaX = modulusRandom * sc.cos
       + (s.position.x - s.lastPosition.x) * p.speedMultiplier
       + (s.position.x - s.beforeLastPosition.x) * p.inertiaMultiplier;
-    let deltaY = modulusRandom * Math.sin(directionRandom)
+    let deltaY = modulusRandom * sc.sin
       + (s.position.y - s.lastPosition.y) * p.speedMultiplier
       + (s.position.y - s.beforeLastPosition.y) * p.inertiaMultiplier;
 
@@ -467,9 +474,10 @@ export class World {
       if (sq <= dog.squareEffectDistance && (s.upper === dog.upper || this.gateIntersection(dog.position, s.position))) {
         const distance = satMinDelta(Math.sqrt(sq) - s.r - dog.r);
         const direction = atan2P(dog.position, s.position);
-        const weight = (p.dogMultiplier * dog.t.multiplier) / distance ** dog.t.exponent;
-        deltaX += weight * Math.cos(direction);
-        deltaY += weight * Math.sin(direction);
+        const weight = (p.dogMultiplier * dog.t.multiplier) / pow(distance, dog.t.exponent);
+        sincos(direction);
+        deltaX += weight * sc.cos;
+        deltaY += weight * sc.sin;
       }
       if (sq < s.minimumDogSquareDistance) s.minimumDogSquareDistance = sq;
       if (sq < dog.minimumSheepSquareDistance) dog.minimumSheepSquareDistance = sq;
@@ -481,10 +489,13 @@ export class World {
       if (sq <= o.squareFarFlockEffectDistance && (s.upper === o.upper || this.gateIntersection(o.position, s.position))) {
         const distance = satMinDelta(Math.sqrt(sq) - s.r - o.r);
         const direction = atan2P(o.position, s.position);
+        const logDistance = log(distance); // shared by the two exponents (distance >= DELTA > 0)
         const weight = p.flockMultiplier * o.p.flockWeight
-          * (p.nearFlockCoefficient / distance ** p.nearFlockExponent + p.farFlockCoefficient / distance ** p.farFlockExponent);
-        deltaX += weight * Math.cos(direction);
-        deltaY += weight * Math.sin(direction);
+          * (p.nearFlockCoefficient / powLog(distance, logDistance, p.nearFlockExponent)
+            + p.farFlockCoefficient / powLog(distance, logDistance, p.farFlockExponent));
+        sincos(direction);
+        deltaX += weight * sc.cos;
+        deltaY += weight * sc.sin;
       }
     }
 
@@ -493,8 +504,9 @@ export class World {
       if (s.upper !== o.upper) continue;
       segmentField(s.position, s.r, o.shape, o.field.multiplier, o.field.exponent, o.field.effectDistance, o.field.squareEffectDistance, f);
       if (f.weight > 0) {
-        deltaX += p.obstacleMultiplier * f.weight * Math.cos(f.angle);
-        deltaY += p.obstacleMultiplier * f.weight * Math.sin(f.angle);
+        sincos(f.angle);
+        deltaX += p.obstacleMultiplier * f.weight * sc.cos;
+        deltaY += p.obstacleMultiplier * f.weight * sc.sin;
       }
     }
     for (const o of this.circular) {
@@ -503,9 +515,10 @@ export class World {
       if (sq <= o.field.squareEffectDistance) {
         const distance = satMinDelta(Math.sqrt(sq) - s.r - o.r);
         const direction = atan2P(o.position, s.position);
-        const weight = o.field.multiplier / distance ** o.field.exponent;
-        deltaX += p.obstacleMultiplier * weight * Math.cos(direction);
-        deltaY += p.obstacleMultiplier * weight * Math.sin(direction);
+        const weight = o.field.multiplier / pow(distance, o.field.exponent);
+        sincos(direction);
+        deltaX += p.obstacleMultiplier * weight * sc.cos;
+        deltaY += p.obstacleMultiplier * weight * sc.sin;
       }
     }
     for (const o of this.foods) {
@@ -513,9 +526,10 @@ export class World {
       const sq = squareModulus(o.position, s.position);
       if (sq <= o.field.squareEffectDistance) {
         const direction = atan2P(o.position, s.position);
-        const weight = o.field.multiplier * satMin(0, 1 / (Math.sqrt(sq) - s.r - o.r) ** o.field.exponent);
-        deltaX += p.foodMultiplier * weight * Math.cos(direction);
-        deltaY += p.foodMultiplier * weight * Math.sin(direction);
+        const weight = o.field.multiplier * satMin(0, 1 / pow((Math.sqrt(sq) - s.r - o.r), o.field.exponent));
+        sincos(direction);
+        deltaX += p.foodMultiplier * weight * sc.cos;
+        deltaY += p.foodMultiplier * weight * sc.sin;
       }
     }
     if (!s.movingObstacle) {
@@ -524,8 +538,9 @@ export class World {
         const sq = squareModulus(o.position, s.position);
         if (sq <= o.squareR && Math.sqrt(sq) >= o.r - 3 * s.r) {
           const direction = atan2P(o.position, s.position);
-          deltaX += o.multiplier * Math.cos(direction);
-          deltaY += o.multiplier * Math.sin(direction);
+          sincos(direction);
+          deltaX += o.multiplier * sc.cos;
+          deltaY += o.multiplier * sc.sin;
         }
       }
     }
@@ -548,9 +563,10 @@ export class World {
           // near the end of a stream: pushed away from its mouth
           const ed = satMinDelta(d - sl.effectDistance - s.r);
           const direction = atan2P(sl.shape.p2, s.position);
-          const weight = 10000 / ed ** 2;
-          nearP2X += p.obstacleMultiplier * weight * Math.cos(direction);
-          nearP2Y += p.obstacleMultiplier * weight * Math.sin(direction);
+          const weight = 10000 / square(ed);
+          sincos(direction);
+          nearP2X += p.obstacleMultiplier * weight * sc.cos;
+          nearP2Y += p.obstacleMultiplier * weight * sc.sin;
         }
       }
     }
@@ -561,25 +577,27 @@ export class World {
     }
 
     const b = this.border;
-    if (s.position.x <= b.effectDistance) deltaX += (p.obstacleMultiplier * b.multiplier) / s.position.x ** b.exponent;
-    else if (this.size.x - s.position.x <= b.effectDistance) deltaX -= (p.obstacleMultiplier * b.multiplier) / (this.size.x - s.position.x) ** b.exponent;
-    if (s.position.y <= b.effectDistance) deltaY += (p.obstacleMultiplier * b.multiplier) / s.position.y ** b.exponent;
-    else if (this.size.y - s.position.y <= b.effectDistance) deltaY -= (p.obstacleMultiplier * b.multiplier) / (this.size.y - s.position.y) ** b.exponent;
+    if (s.position.x <= b.effectDistance) deltaX += (p.obstacleMultiplier * b.multiplier) / pow(s.position.x, b.exponent);
+    else if (this.size.x - s.position.x <= b.effectDistance) deltaX -= (p.obstacleMultiplier * b.multiplier) / pow(this.size.x - s.position.x, b.exponent);
+    if (s.position.y <= b.effectDistance) deltaY += (p.obstacleMultiplier * b.multiplier) / pow(s.position.y, b.exponent);
+    else if (this.size.y - s.position.y <= b.effectDistance) deltaY -= (p.obstacleMultiplier * b.multiplier) / pow(this.size.y - s.position.y, b.exponent);
 
     let mod = satThreshold(p.modulusThreshold, p.modulusSaturation, modulusV(deltaX, deltaY));
-    s.directionDelta = angleNormalize(Math.atan2(deltaY, deltaX) - s.orientation);
+    s.directionDelta = angleNormalize(atan2(deltaY, deltaX) - s.orientation);
     let direction = s.orientation + sign(s.directionDelta) * satThreshold(p.orientationThreshold, p.orientationSaturation, Math.abs(s.directionDelta));
     if (s.inSlider) {
-      const nx = mod * Math.cos(direction) + slideX;
-      const ny = mod * Math.sin(direction) + slideY;
+      sincos(direction);
+      const nx = mod * sc.cos + slideX;
+      const ny = mod * sc.sin + slideY;
       mod = modulusV(nx, ny);
-      s.directionDelta = angleNormalize(Math.atan2(ny, nx) - s.orientation);
+      s.directionDelta = angleNormalize(atan2(ny, nx) - s.orientation);
       direction = s.orientation + s.directionDelta;
     }
     mod *= mudMultiplier;
+    sincos(direction);
     s.proposedPosition = {
-      x: sat(s.r, this.size.x - s.r, s.position.x + mod * Math.cos(direction)),
-      y: sat(s.r, this.size.y - s.r, s.position.y + mod * Math.sin(direction)),
+      x: sat(s.r, this.size.x - s.r, s.position.x + mod * sc.cos),
+      y: sat(s.r, this.size.y - s.r, s.position.y + mod * sc.sin),
     };
     s.proposedOrientation = direction;
     if (this.gateIntersection(s.position, s.proposedPosition)) s.proposedUpper = !s.upper;

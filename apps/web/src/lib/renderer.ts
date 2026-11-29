@@ -1,6 +1,7 @@
 // Draws a classic level on a 2D canvas, in the same order as GlView.drawView:
 // background, decorations, bonuses, lower animals, top image, upper animals,
-// pens, then the arrows towards what is off screen, the timer and the map.
+// pens, then the arrows towards what is off screen, the timer, the map and
+// the sheep counter.
 // Coordinates are the 320×480 points of the iPhone; the canvas is scaled.
 
 import { DISPLAY, isIntersectionSS, type Actor, type Point, type World } from "@iflok/engine";
@@ -95,6 +96,7 @@ export class Renderer {
 
     this.drawTimer(w);
     this.drawMap(w);
+    this.drawCounter(w);
     c.restore();
   }
 
@@ -122,8 +124,9 @@ export class Renderer {
     }
   }
 
+  /** as StaticObject.getNextFrameId: each frame of an animation stays for 3 cycles */
   private drawFrame(frames: string[], p: Point, size: Point): void {
-    const img = this.images.get(frames[this.frame % frames.length]);
+    const img = this.images.get(frames[Math.floor(this.frame / 3) % frames.length]);
     if (img) this.ctx.drawImage(img, p.x - size.x / 2, p.y - size.y / 2, size.x, size.y);
   }
 
@@ -199,13 +202,40 @@ export class Renderer {
     const left = w.timeLeft;
     const fraction = Math.max(0, left / w.timeLimit);
     c.save();
+    // DrawArc: a band from r - w to r + w, from the top going anticlockwise
     c.strokeStyle = left < 10 ? "rgba(255,0,0,0.7)" : "rgba(0,0,255,0.7)";
-    c.lineWidth = t.totalWidth;
+    c.lineWidth = t.totalWidth * 2;
     c.beginPath();
-    c.arc(x, y, t.totalR, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
+    c.arc(x, y, t.totalR, -Math.PI / 2, -Math.PI / 2 - fraction * 2 * Math.PI, true);
     c.stroke();
     const img = this.images.get(w.level.style.images.timer);
     if (img) c.drawImage(img, x - 32, y - 32, 64, 64);
+    c.restore();
+  }
+
+  /**
+   * sheep in the pen, over the timer: the labelObjective of MainWindow.xib, a
+   * 26×23 label at (18, 438), Helvetica Bold 17 shrunk to fit (minimum 10),
+   * left aligned, white at 75% with a half-black shadow offset by (1, 1)
+   */
+  private drawCounter(w: World): void {
+    const c = this.ctx;
+    const text = `${w.sheepInObjective}/${w.objectiveNumber}`;
+    const family = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+    let size = 17;
+    c.save();
+    c.font = `bold ${size}px ${family}`;
+    const width = c.measureText(text).width;
+    if (width > 26) {
+      size = Math.max(10, (17 * 26) / width);
+      c.font = `bold ${size}px ${family}`;
+    }
+    c.textAlign = "left";
+    c.textBaseline = "middle";
+    c.fillStyle = "rgba(0,0,0,0.5)";
+    c.fillText(text, 18 + 1, 438 + 23 / 2 + 1, 26);
+    c.fillStyle = "rgba(255,255,255,0.75)";
+    c.fillText(text, 18, 438 + 23 / 2, 26);
     c.restore();
   }
 

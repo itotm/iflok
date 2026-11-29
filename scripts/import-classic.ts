@@ -148,7 +148,7 @@ console.log(`${levels.length} levels -> ${out}`);
 
 // ---- assets ---------------------------------------------------------------
 
-const imageNames = new Set<string>(["medal_gold.png", "medal_silver.png", "medal_bronze.png"]);
+const imageNames = new Set<string>(["medal_gold.png", "medal_silver.png", "medal_bronze.png", "pause.png"]);
 const soundNames = new Set<string>(["stamp", "bonus1", "bonus1off", "menu"]);
 const addActor = (t: { images: ActorImages; sounds: string[] }) => {
   for (const v of Object.values(t.images)) if (v) imageNames.add(v);

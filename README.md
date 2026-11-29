@@ -35,6 +35,7 @@ the import changes.
 ```sh
 pnpm install
 pnpm dev                                # site at http://localhost:5173
+pnpm dev:lan                            # same, in HTTPS on the local network (phones, tablets)
 pnpm test
 pnpm typecheck
 ```

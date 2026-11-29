@@ -20,7 +20,8 @@
   let scale = $state(1);
   let loading = $state(true);
   let paused = $state(false);
-  let counter = $state("");
+  // the pause button fades out while the dog is in the bottom right corner (GlView.doCycle)
+  let pauseHidden = $state(false);
   let result = $state<{ win: boolean; time: number; medal: string | null; record: boolean } | null>(null);
 
   const level = $derived(pack.levels[levelIndex]);
@@ -48,6 +49,7 @@
     loading = true;
     result = null;
     paused = false;
+    pauseHidden = false;
     rememberLast(levelIndex + 1, difficulty);
     world = new World(level, pack.catalog, difficulty, "touch", (Math.random() * 2 ** 32) >>> 0);
     const hd = scale * (window.devicePixelRatio || 1) > 1.2;
@@ -94,8 +96,18 @@
       renderer.tick();
     }
     renderer.draw(world);
-    counter = `${world.sheepInObjective}/${world.objectiveNumber}`;
+    updatePauseButton();
     if (world.outcome !== "playing") finish();
+  }
+
+  // BUTTON_PAUSE_MIN = 100 and BUTTON_PAUSE_MAX = 120 points from the corner
+  function updatePauseButton() {
+    for (const d of world.dogs) {
+      const x = d.position.x + world.offset.x;
+      const y = d.position.y + world.offset.y;
+      if (!pauseHidden && x > DISPLAY.width - 100 && y > DISPLAY.height - 100) pauseHidden = true;
+      if (pauseHidden && (x < DISPLAY.width - 120 || y < DISPLAY.height - 120)) pauseHidden = false;
+    }
   }
 
   function finish() {
@@ -183,11 +195,13 @@
     <canvas bind:this={canvas} class="block h-full w-full touch-none"
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}></canvas>
 
-    <div class="pointer-events-none absolute top-2 left-2 rounded bg-black/40 px-2 py-0.5 font-bold text-white" style="font-size: {14 * scale}px">
-      {counter}
-    </div>
-    <button class="absolute right-2 bottom-2 rounded-full bg-black/40 px-3 py-1 text-white" style="font-size: {13 * scale}px"
-      onclick={() => setPaused(true)} aria-label="Pausa">❚❚</button>
+    <!-- the sheep counter is drawn on the canvas, over the timer; the pause button is
+         the 2010 one: a 50×50 button at (270, 430) with pause.png (44×43) centred -->
+    <button class="absolute flex items-center justify-center transition-opacity duration-250 {pauseHidden ? 'pointer-events-none opacity-0' : ''}"
+      style="left: {270 * scale}px; top: {430 * scale}px; width: {50 * scale}px; height: {50 * scale}px"
+      disabled={pauseHidden} onclick={() => setPaused(true)} aria-label="Pausa">
+      <img src="./classic/img/pause@2x.png" alt="" draggable="false" style="width: {44 * scale}px; height: {43 * scale}px" />
+    </button>
 
     {#if loading}
       <div class="absolute inset-0 flex items-center justify-center bg-black/50 text-white">Caricamento…</div>

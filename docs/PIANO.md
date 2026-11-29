@@ -66,6 +66,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Licenze nel README (grafica CC BY-SA 4.0 con il testo in `LICENSES/`, suoni CC Sampling Plus 1.0) e crediti.
 - Video della presentazione del 2010 nel sito (MP4 generato da `import-classic`).
 - Workflow CI `.github/workflows/pages.yml`.
+- Matematica deterministica nel motore e server di sviluppo in HTTPS per la rete locale.
 
 ## 4. Architettura
 
@@ -75,7 +76,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Modalità **classica** bloccata: stessi calcoli dell'originale, anche dove sono strani o sbagliati (sezione 10), per avere lo stesso comportamento delle pecore.
 - Modalità **moderna** come estensione: nuovi attori, regole e correzioni dei difetti attivati dal formato di livello v2, senza toccare il comportamento classico.
 - Partite registrabili: seme + input per passo → replay e "fantasma" del record.
-- **Trigonometria propria** (`sin`, `cos`, `atan2` in TypeScript, con sole operazioni aritmetiche). Oggi il motore usa `Math.sin`, `Math.cos` e `Math.atan2`, che lo standard JavaScript non obbliga a dare lo stesso risultato su tutti i browser: Chrome, Safari e Firefox possono differire nell'ultima cifra, e su una partita di migliaia di passi la differenza cresce fino a cambiare l'esito. Con funzioni proprie (e `Math.sqrt`, che invece è esatto ovunque) lo stesso replay dà lo stesso risultato su ogni dispositivo. Per la fedeltà non cambia nulla: l'originale lavorava in `float` a 32 bit, quindi non era comunque riproducibile al bit.
+- **Matematica deterministica** (`detmath.ts`, fatto): `sin`, `cos`, `atan2`, `log`, `exp` e `pow` scritti in TypeScript con sole operazioni aritmetiche. Lo standard JavaScript non obbliga `Math.sin`, `Math.atan2`, `Math.pow`… a dare lo stesso risultato su tutti i browser, e infatti non lo danno: su JavaScriptCore (il motore di Safari) `Math.sin` differisce da V8 (Chrome) in circa il 3% dei casi e `Math.atan2` nel 17%, sempre nell'ultima cifra, e su una partita la differenza cresce fino a cambiare il percorso del gregge. Le funzioni sono il porting di fdlibm, la stessa libreria che usa V8: su Chrome danno gli stessi valori di `Math.*` al bit. `pow` moltiplica per gli esponenti interi e usa `exp(n·log x)` per quelli frazionari (gli esponenti classici variati del ±10% per animale), entro 4·10⁻¹⁵ da `Math.pow`. Verifica: un'impronta di 40 livelli × 3 difficoltà × 600 passi è identica su Node e su Bun (JavaScriptCore), mentre con `Math.*` era diversa; il test `detmath.test.ts` blocca quell'impronta, così la modalità classica non può cambiare senza accorgersene. Costo: la simulazione usa `sincos` (una sola riduzione dell'angolo per seno e coseno) e `powLog` (un solo logaritmo per i due esponenti del gregge) ed è circa il 20% più lenta che con `Math.*`, circa 15 µs per passo di un livello classico contro i 33 ms disponibili. Per la fedeltà non cambia nulla di visibile: l'originale lavorava su un altro processore con un'altra libreria matematica, quindi non era comunque riproducibile al bit.
 
 ### 4.2 Formato dei livelli
 
@@ -122,7 +123,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 **Quanti QR.** Due, uno per verso. Ogni dispositivo deve conoscere l'impronta del certificato cifrato dell'altro (DTLS) e le sue credenziali di collegamento (ICE): il certificato non si può né scegliere né copiare da un dispositivo all'altro, quindi un solo QR non basta. Lo schema:
 
-1. **Chi ospita** sceglie "Crea partita". Il dispositivo accende la fotocamera (servirà al passo 3), prepara l'offerta WebRTC, aspetta di aver raccolto gli indirizzi e mostra il **QR 1**: un indirizzo `https://…/#join/<offerta compatta>`, con accanto il riquadro della fotocamera.
+1. **Chi ospita** sceglie "Crea partita", la modalità, il livello e il sistema di controllo, che vale per tutti i giocatori (stesse condizioni: tocco, d-pad o inclinazione). Il dispositivo accende la fotocamera (servirà al passo 3), prepara l'offerta WebRTC, aspetta di aver raccolto gli indirizzi e mostra il **QR 1**: un indirizzo `https://…/#join/<offerta compatta>`, con accanto il riquadro della fotocamera.
 2. **Chi si unisce** inquadra il QR 1, con la fotocamera di sistema (si apre il sito alla pagina della partita, anche se non l'aveva mai aperto) o con il lettore dentro l'app. Il dispositivo prepara la risposta e mostra il **QR 2**.
 3. Chi ospita inquadra il QR 2 con la fotocamera già accesa. La connessione si apre in uno o due secondi; da lì tutto passa dal data channel e i QR non servono più.
 
@@ -144,7 +145,7 @@ Codificati in base64url dentro l'indirizzo sono circa 150-220 caratteri: un QR v
 
 **La sincronizzazione.** Due modi possibili:
 
-- *Lockstep deterministico*: ognuno simula la stessa partita e ci si scambiano solo i comandi. Poco traffico, ma richiede che i due browser calcolino gli stessi numeri al bit (vedi la trigonometria propria, 4.1), si ferma se un pacchetto ritarda, e un solo errore separa le due partite per sempre.
+- *Lockstep deterministico*: ognuno simula la stessa partita e ci si scambiano solo i comandi. Poco traffico, ma richiede che i due browser calcolino gli stessi numeri al bit (ora possibile con la matematica deterministica, 4.1), si ferma se un pacchetto ritarda, e un solo errore separa le due partite per sempre.
 - *Ospite autorevole* (**scelto**): solo chi ospita simula; chi si unisce manda i suoi comandi (dove punta il dito, d-pad, inclinazione) e riceve lo stato a ogni passo di simulazione, cioè 30 volte al secondo. Lo disegna con una piccola interpolazione (circa 33-66 ms) e prevede in locale il proprio cane, così il cane risponde subito al dito. In rete locale il ritardo è di pochi millisecondi e il traffico è minimo: 200 animali con posizione e direzione quantizzate sono circa 1,2 KB per aggiornamento, 30 KB/s. È robusto (nessuna divergenza possibile) ed è lo stesso schema per 2 o 4 giocatori.
 
 Il ritmo: la simulazione va sempre a 30 passi al secondo, come nel 2010 (le velocità di cane e pecore sono tarate su quel passo), su ogni dispositivo e qualunque sia la frequenza dello schermo. Chi ospita manda un aggiornamento a ogni passo, quindi 30 al secondo: non c'è un limite di messaggi, un data channel in rete locale ne regge migliaia al secondo, e 30 è semplicemente il ritmo della simulazione. Il disegno del moderno ha due modalità, 30 fotogrammi al secondo o la frequenza massima dello schermo (60/120 Hz) con interpolazione; la versione 2010 resta fissa a 30. In ogni caso le partite restano sincronizzate.
@@ -173,13 +174,13 @@ Fonti: [VDO.Ninja, connessioni senza server](https://docs.vdo.ninja/guides/serve
 
 Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggiornato.
 
-### F0. Fondamenta (in gran parte fatto)
+### F0. Fondamenta (fatto)
 - [x] monorepo, motore, import, test, prototipo
 - [x] grafica e suoni nel repo con Git LFS
 - [x] workflow CI (typecheck, test, build) come in paintarena, con LFS; la pubblicazione su Pages parte solo quando il repo è pubblico (da provare al primo push)
-- [ ] server di sviluppo anche in HTTPS per le prove su telefono e tablet in rete locale
-- [ ] trigonometria propria nel motore (4.1)
-- [ ] confronto visivo con il gioco originale (video del 2010 e `iFLok presentazione.mov`) per verificare la fedeltà: velocità di cane e pecore, comportamento del gregge, orientamento degli sprite
+- [x] server di sviluppo anche in HTTPS per le prove su telefono e tablet in rete locale: `pnpm dev:lan` (e `pnpm preview:lan` per la versione compilata), certificato locale da accettare una volta sul dispositivo
+- [x] matematica deterministica nel motore (4.1), con test dell'impronta della simulazione classica
+- [x] confronto visivo con il gioco originale (`iFLok presentazione.mov` e il video YouTube "iFlok 2.0"; quello "iFlok" è della 1.0, con un'altra grafica). Uguali: sfondi e "top" (scarto 0 punti), posizioni iniziali, scala e orientamento degli sprite, ordine ombra/corpo/testa, recinti, frecce, mappa, comportamento del gregge a vista. Velocità misurate fotogramma per fotogramma nel video: cane 417 punti/s (motore 450, cioè 15 per passo), pecore 90-146 punti/s (motore 100-145 tra facile e difficile). Corretti nel disegno: cronometro (fascia che si svuota in senso antiorario), contatore delle pecore dentro il cronometro, pulsante di pausa originale che sparisce quando il cane si avvicina all'angolo, animazioni a un fotogramma ogni 3 passi (il mulino girava 3 volte troppo veloce). Il prato nei video è più chiaro per la registrazione, non per il gioco.
 
 ### F1. iFlok 2010 completo
 - menu originali: titolo, play/choose/how to/credits, scelta livello a gruppi di 5 con i cartelli disegnati, facile/normale/difficile, schermate di pausa, successo e fallimento con i timbri, "all unlocked", aiuto in 3 pagine, crediti
@@ -219,6 +220,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 ### F6. Multigiocatore in rete locale
 - pagina di prova `#lan` e prove sui dispositivi (4.7)
 - abbinamento con QR, ospite autorevole, 2 giocatori, poi fino a 4
+- stesso sistema di controllo per tutti, scelto da chi crea la partita
 - solo sui livelli nuovi, in due modalità: *cooperativa* (un recinto, un gregge, i cani insieme) e *sfida* (un recinto per giocatore: vince chi porta tutte le pecore nel suo, o chi ne ha di più allo scadere del tempo; si possono far uscire le pecore dal recinto dell'avversario e portarle nel proprio; a pari numero è pareggio)
 - prove con PC Linux (con webcam), telefoni Android e iPad nuovo; l'iPad mini vecchio per ora no
 
@@ -237,12 +239,13 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 
 ## 7. Prossimi passi
 
-1. Risposte alle domande della sezione 9.
-2. F0: HTTPS locale, trigonometria propria, confronto con i video.
-3. Pagina di prova del multigiocatore (`#lan`), da provare sui dispositivi: è il punto più incerto, conviene saperlo presto.
-4. F1 e F2 insieme: il gioco 2010 completo e installabile è la prima cosa da far provare.
-5. F3 in parallelo.
-6. F4, F5 e F6 dopo, perché condividono il formato v2.
+Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto.
+
+1. F1 e F2 insieme: il gioco 2010 completo e installabile è la prima cosa da far provare.
+2. F3 (presentazione) in parallelo.
+3. F4 e F5, che condividono il formato v2.
+4. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
+5. F7, pubblicazione.
 
 ## 8. Decisioni prese (29/11/2026)
 
@@ -276,6 +279,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 | 28 | Il PC Linux ha la webcam. |
 | 29 | Moderno con due modalità di disegno, 30 fps e massimo; versione 2010 fissa a 30 fps. |
 | 30 | Sfida, parità allo scadere: pareggio. |
+| 31 | Multigiocatore: stesso sistema di controllo per tutti (tocco, d-pad o inclinazione), per avere parità di condizioni; lo sceglie chi crea la partita, cioè chi mostra per primo il QR. Il multigiocatore si fa dopo tutte le altre fasi. |
 | 25 | Il moderno corregge tutti i difetti della sezione 10. |
 
 ## 9. Domande aperte

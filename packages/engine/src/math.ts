@@ -4,8 +4,12 @@
 
 import type { Point } from "./level.ts";
 import type { Rng } from "./rng.ts";
+import { atan2, pow } from "./detmath.ts";
 
 const DELTA = 0.01;
+
+/** v², as a plain multiplication (the original wrote pow(v, 2)) */
+export const square = (v: number): number => v * v;
 
 export function randomize(rng: Rng, value: number): number {
   return value * (0.9 + rng.next() * 0.2);
@@ -13,7 +17,7 @@ export function randomize(rng: Rng, value: number): number {
 
 export const modulusV = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 export const modulus = (p1: Point, p2: Point): number => modulusV(p2.x - p1.x, p2.y - p1.y);
-export const squareModulus = (p1: Point, p2: Point): number => (p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2;
+export const squareModulus = (p1: Point, p2: Point): number => square(p2.x - p1.x) + square(p2.y - p1.y);
 
 /** sum of `sigma` uniform numbers, centred on 0 (sigma may be fractional, as in the original) */
 export function pseudoGaussian(rng: Rng, sigma: number): number {
@@ -25,7 +29,7 @@ export function pseudoGaussian(rng: Rng, sigma: number): number {
 export const randomDirection = (rng: Rng, sigma: number, max: number): number => pseudoGaussian(rng, sigma) * max;
 
 /** angle of the vector from p1 to p2 */
-export const atan2P = (p1: Point, p2: Point): number => Math.atan2(p2.y - p1.y, p2.x - p1.x);
+export const atan2P = (p1: Point, p2: Point): number => atan2(p2.y - p1.y, p2.x - p1.x);
 
 export function angleNormalize(a: number): number {
   while (a > Math.PI) a -= 2 * Math.PI;
@@ -50,7 +54,7 @@ export const isIntersectionCC = (p1: Point, r1: number, p2: Point, r2: number): 
 
 /** circle against segment */
 export function isIntersectionCS(p: Point, r: number, p1: Point, p2: Point): boolean {
-  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / ((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / (square(p2.x - p1.x) + square(p2.y - p1.y));
   if (u >= 0 && u <= 1) {
     const den = p2.x - p1.x;
     if (den === 0) {
@@ -109,18 +113,18 @@ export function segmentField(
   const { p1, p2, alpha, m } = s;
   let distance: number;
   let direction = 0;
-  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / ((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / (square(p2.x - p1.x) + square(p2.y - p1.y));
   if (u >= 1) {
     const sq = squareModulus(p, p2);
     if (sq <= squareEffectDistance) {
       distance = Math.sqrt(sq);
-      direction = Math.atan2(p.y - p2.y, p.x - p2.x);
+      direction = atan2(p.y - p2.y, p.x - p2.x);
     } else distance = -1;
   } else if (u <= 0) {
     const sq = squareModulus(p, p1);
     if (sq <= squareEffectDistance) {
       distance = Math.sqrt(sq);
-      direction = Math.atan2(p.y - p1.y, p.x - p1.x);
+      direction = atan2(p.y - p1.y, p.x - p1.x);
     } else distance = -1;
   } else {
     const den = p2.x - p1.x;
@@ -137,7 +141,7 @@ export function segmentField(
     }
   }
   if (distance !== -1) {
-    out.weight = multiplier / satMinDelta(distance - r) ** exponent;
+    out.weight = multiplier / pow(satMinDelta(distance - r), exponent);
     out.angle = direction;
   } else {
     out.weight = 0;
@@ -149,7 +153,7 @@ export function segmentField(
 export function simpleDistance(p: Point, s: LinearShape, near: { p2: boolean }): number {
   const { p1, p2, m } = s;
   near.p2 = false;
-  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / ((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+  const u = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / (square(p2.x - p1.x) + square(p2.y - p1.y));
   if (u >= 1) {
     near.p2 = true;
     return modulus(p, p2);

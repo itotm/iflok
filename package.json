@@ -8,7 +8,9 @@
     "test": "node --test packages/engine/test/*.test.ts",
     "import-classic": "node scripts/import-classic.ts",
     "dev": "pnpm --filter @iflok/web dev",
-    "build": "pnpm --filter @iflok/web build"
+    "dev:lan": "pnpm --filter @iflok/web dev:lan",
+    "build": "pnpm --filter @iflok/web build",
+    "preview:lan": "pnpm --filter @iflok/web preview:lan"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
