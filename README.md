@@ -36,6 +36,7 @@ sounds and the video); it is only needed when the import changes.
 pnpm install
 pnpm dev                                # site at http://localhost:5173
 pnpm dev:lan                            # same, in HTTPS on the local network (phones, tablets)
+pnpm build && pnpm preview:lan          # the built site, with the service worker: installable, works offline
 pnpm test
 pnpm typecheck
 ```

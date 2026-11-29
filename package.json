@@ -10,6 +10,7 @@
     "dev": "pnpm --filter @iflok/web dev",
     "dev:lan": "pnpm --filter @iflok/web dev:lan",
     "build": "pnpm --filter @iflok/web build",
+    "preview": "pnpm --filter @iflok/web preview",
     "preview:lan": "pnpm --filter @iflok/web preview:lan"
   },
   "devDependencies": {

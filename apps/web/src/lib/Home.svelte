@@ -1,6 +1,8 @@
 <script lang="ts">
   // Start page: the project of 2010. Draft: texts, credits and quotes are
   // still to be confirmed (see docs/PIANO.md).
+  import { i18n } from "./i18n.svelte.ts";
+  import { pwa } from "./pwa.svelte.ts";
   let { go }: { go: (page: string) => void } = $props();
 
   // the videos are loaded only on request: no contact with YouTube before a click
@@ -22,6 +24,12 @@
         <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("editor")}>Editor dei livelli</button>
         <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("modern")}>iFlok moderno</button>
       </div>
+      {#if pwa.canInstall}
+        <p class="mt-3 text-sm"><button class="rounded-lg bg-white px-3 py-1 font-bold text-grass" onclick={() => pwa.install()}>{i18n.t("install")}</button>
+          {i18n.t("installHint")}</p>
+      {:else if pwa.iosHint}
+        <p class="mt-3 text-sm">{i18n.t("installIos")}</p>
+      {/if}
     </div>
   </div>
 </section>

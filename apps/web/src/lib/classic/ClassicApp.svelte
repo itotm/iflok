@@ -12,6 +12,7 @@
   import { bestTime, formatTime, progress, rememberLast, setControlSetting } from "../progress.ts";
   import { imageUrl } from "../renderer.ts";
   import { i18n } from "../i18n.svelte.ts";
+  import { pwa } from "../pwa.svelte.ts";
   import { requestTilt, tiltAvailable } from "./tilt.ts";
   import { HELVETICA, MENU, SIZE, TYPEWRITER, centred, fitSize, frame } from "./ui.ts";
 
@@ -167,7 +168,7 @@
   });
 </script>
 
-<div class="game-screen fixed inset-0 z-50 overflow-hidden bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
+<div class="game-screen fixed inset-0 z-50 touch-none overflow-hidden bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
   onpointerdowncapture={firstTouch}>
   <div class="absolute top-1/2 left-1/2 h-[480px] w-[320px] overflow-hidden"
     style="transform: translate(-50%, -50%) scale({scale}); font-family: {HELVETICA}">
@@ -294,6 +295,12 @@
 
     {#if view === "launch"}
       <img src={imageUrl("Default")} alt={i18n.t("loading")} draggable="false" class="absolute inset-0 h-[480px] w-[320px]" out:fade={{ duration: 200 }} />
+    {/if}
+
+    {#if pwa.updateReady && view === "main"}
+      <!-- a new version is applied only from the main menu, never during a game -->
+      <button class="absolute top-[8px] left-[44px] rounded-full bg-black/60 px-3 py-[6px] text-[11px] text-white" onclick={() => pwa.update()}
+        transition:fade={{ duration: 200 }}>{i18n.t("updateReady")} <b class="underline">{i18n.t("updateNow")}</b></button>
     {/if}
 
     {#if notice}

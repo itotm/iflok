@@ -9,6 +9,10 @@
   --color-barn: #b3412f;
 }
 
+html {
+  touch-action: manipulation; /* no double-tap zoom */
+}
+
 html, body {
   margin: 0;
   background: var(--color-paper);
@@ -18,6 +22,11 @@ html, body {
 
 /* the game takes the whole screen on phones */
 body:has(.game-screen) {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
   overscroll-behavior: none;
+  background: var(--color-grass-dark);
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }

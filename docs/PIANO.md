@@ -68,6 +68,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Workflow CI `.github/workflows/pages.yml`.
 - Matematica deterministica nel motore e server di sviluppo in HTTPS per la rete locale.
 - F1: il gioco del 2010 completo, con i menu originali, i tre controlli e le immagini ottimizzate (sezione 5).
+- F2: app installabile che funziona senza rete, con l'avviso delle versioni nuove.
 
 ## 4. Architettura
 
@@ -96,7 +97,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 ### 4.4 App installabile (PWA)
 
-- Manifest (fatto), service worker con precache del gioco 2010 (codice + grafica + suoni, obiettivo < 10 MB dopo l'ottimizzazione), cache a richiesta per il moderno, avviso quando c'è una versione nuova.
+- Manifest, service worker con precache del sito (9,3 MB) e avviso quando c'è una versione nuova (fatti, F2); per il moderno, se diventa grande, cache a richiesta.
 - Android/desktop: pulsante "Installa" (evento `beforeinstallprompt`); iOS e iPadOS: istruzioni "Condividi → Aggiungi alla schermata Home".
 - Durante il gioco: schermo intero, niente scroll/zoom del browser, schermo sempre acceso (Wake Lock), pausa automatica quando l'app va in background.
 - Telefoni, tablet e PC. Il 2010 in verticale (con bande ai lati sugli schermi più larghi) e a 30 fps fissi; il moderno anche in orizzontale e a tutto schermo su PC, a 30 fps o al massimo dello schermo.
@@ -194,9 +195,13 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - carattere: le etichette usano American Typewriter come nell'originale, presente su iPhone, iPad e Mac; altrove un carattere da macchina da scrivere di sistema
 - da provare sui dispositivi veri: inclinazione su Android e iPad (segni degli assi e permesso), prestazioni sui telefoni meno recenti
 
-### F2. App installabile e offline
-- service worker, installazione, aggiornamenti, icone "maskable", schermata di avvio
-- prova su Android (Chrome), iPhone e iPad (Safari), PC, anche senza rete
+### F2. App installabile e offline (fatto)
+- [x] service worker scritto da noi (`apps/web/sw.js`), senza dipendenze: la build ci inserisce l'elenco dei file e una versione calcolata dal loro contenuto. Alla prima visita mette in cache tutto il sito (9,3 MB: codice, grafica, suoni, pagina di presentazione); il video della presentazione (1,7 MB) resta fuori e si conserva quando lo si guarda. Poi tutto viene servito dalla cache, anche senza rete
+- [x] aggiornamenti: la versione nuova si scarica in background (anche quando l'app torna in primo piano) e aspetta; compare l'avviso "C'è una nuova versione · Aggiorna" sul sito e nel menu principale del gioco, mai durante una partita
+- [x] installazione: pulsante "Installa l'app" dove il browser lo permette (Chrome, Edge su Android e PC), istruzioni "Condividi → Aggiungi alla schermata Home" su iPhone e iPad; manifest con icone 192 e 512, icona "maskable" (la pecora dentro il cerchio sicuro), icona per iOS, a schermo intero in verticale, colore di fondo verde scuro come schermata di avvio
+- [x] durante il gioco niente scroll, zoom o selezione del testo; schermo sempre acceso e pausa in background (F1)
+- [x] provato con Chromium: precache completa, gioco offline (menu e un livello grande), avviso e passaggio alla versione nuova
+- da provare sui dispositivi veri: installazione su Android (Chrome), iPhone e iPad (Safari), PC; uso senza rete. Per le prove in rete locale: `pnpm build && pnpm preview:lan`
 
 ### F3. Pagina di presentazione
 - storia e cronologia (2009-2010), i quattro autori, iFlok Free
@@ -246,7 +251,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 
 Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto.
 
-1. F1 (fatto) e F2: il gioco 2010 completo e installabile è la prima cosa da far provare.
+1. F1 e F2 (fatti): il gioco 2010 completo e installabile è la prima cosa da far provare.
 2. F3 (presentazione) in parallelo.
 3. F4 e F5, che condividono il formato v2.
 4. F6, multigiocatore, partendo dalla pagina di prova `#lan`.

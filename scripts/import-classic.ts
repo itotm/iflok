@@ -234,6 +234,15 @@ for (const [src, dest] of extra) {
   if (existsSync(p)) copyFileSync(p, join(siteDir, dest));
   else missing.push(src);
 }
+// icons of the installed app: 192 for Android, 180 for iOS, and a "maskable"
+// one where the sheep stays inside the safe circle (80%) on the same green
+const icon = join(siteDir, "icon-512.png");
+if (existsSync(icon)) {
+  execFileSync("magick", [icon, "-resize", "192x192", join(siteDir, "icon-192.png")]);
+  execFileSync("magick", [icon, "-resize", "180x180", join(siteDir, "apple-touch-icon.png")]);
+  execFileSync("magick", [icon, "-resize", "384x384", "-background", "srgb(101,157,55)", "-gravity", "center", "-extent", "512x512",
+    join(siteDir, "icon-maskable-512.png")]);
+}
 
 // the 2010 presentation video (gameplay in the iPhone simulator), for the start page:
 // H.264 + AAC in MP4, playable everywhere, and its first frame as poster

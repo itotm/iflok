@@ -3,6 +3,7 @@
   import ClassicApp from "./lib/classic/ClassicApp.svelte";
   import Placeholder from "./lib/Placeholder.svelte";
   import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
+  import { pwa } from "./lib/pwa.svelte.ts";
 
   // routes: #home (start page), #classic, #editor, #modern
   type Page = "home" | "classic" | "editor" | "modern";
@@ -54,4 +55,11 @@
       <Placeholder title={t("modernTitle")}>{t("modernText")}</Placeholder>
     {/if}
   </main>
+
+  {#if pwa.updateReady}
+    <div class="fixed inset-x-2 bottom-2 z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg bg-ink p-3 text-white shadow-lg" role="status">
+      <span class="flex-1 text-sm">{t("updateReady")}</span>
+      <button class="rounded-lg bg-hay px-3 py-1 font-bold text-ink" onclick={() => pwa.update()}>{t("updateNow")}</button>
+    </div>
+  {/if}
 {/if}
