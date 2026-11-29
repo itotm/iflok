@@ -1,17 +1,18 @@
 // Imports the 2010 game from the archive repository (iflok-archivio):
 // - converts the level database (progetto/iFlok.db) into
 //   packages/engine/levels/classic.json, keeping every value unchanged;
-// - copies the images used by the levels (normal and @2x) and converts the
-//   sounds to MP3 in apps/web/public/classic/;
+// - converts the images of the levels and menus to WebP (Retina size, level
+//   pictures cropped) and the sounds to MP3 in apps/web/public/classic/;
 // - converts the 2010 presentation video to MP4 for the start page.
 //
 //   node scripts/import-classic.ts [path of iflok-archivio]
 //
 // Default path: ../iflok-archivio next to this repository, or $IFLOK_ARCHIVE.
-// Needs Node.js >= 22.18 (node:sqlite) and ffmpeg for sounds and video.
+// Needs Node.js >= 22.18 (node:sqlite), ImageMagick (magick) for the images
+// and ffmpeg for sounds and video.
 
 import { DatabaseSync } from "node:sqlite";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,8 +149,18 @@ console.log(`${levels.length} levels -> ${out}`);
 
 // ---- assets ---------------------------------------------------------------
 
-const imageNames = new Set<string>(["medal_gold.png", "medal_silver.png", "medal_bronze.png", "pause.png"]);
-const soundNames = new Set<string>(["stamp", "bonus1", "bonus1off", "menu"]);
+// the images of the game and of its menus (MainWindow.xib), sounds included
+const menuImages = [
+  "Default", "main", "mainMenu", "credits", "pauseMenu", "help1", "help2", "help3", "allunlocked", "dpad_indicator",
+  "choose-level-multi", "choose-level-back", "choose-level-forward",
+  ...["1-5", "6-10", "11-15", "16-20", "21-25", "26-30", "31-35", "36-40"].map((r) => `choose-level-${r}`),
+  "success", "success_menu", "success_stamp", "fail", "fail_menu", "fail_stamp", "newrecord",
+  "medal_success_gold", "medal_success_silver", "medal_success_bronze", "medal_gold", "medal_silver", "medal_bronze",
+  "locked", "tick", "pause", "restart", "audio_on", "audio_off", "control_touch", "control_dpad", "control_accel",
+  "iflok_site", "twitter", "facebook", "youtube",
+];
+const imageNames = new Set<string>(menuImages.map((n) => `${n}.png`));
+const soundNames = new Set<string>(["stamp", "bonus1", "bonus1off", "menu", "allunlocked"]);
 const addActor = (t: { images: ActorImages; sounds: string[] }) => {
   for (const v of Object.values(t.images)) if (v) imageNames.add(v);
   for (const s of t.sounds) if (s) soundNames.add(s);
@@ -157,13 +168,21 @@ const addActor = (t: { images: ActorImages; sounds: string[] }) => {
 Object.values(catalog.sheep).forEach(addActor);
 Object.values(catalog.dogs).forEach(addActor);
 for (const a of Object.values(catalog.animations)) a.frames.forEach((f) => imageNames.add(f));
+// level images are power-of-two textures with the level in the top-left corner: they are cropped to the level
+const levelSize = new Map<string, { x: number; y: number }>();
 for (const l of levels) {
+  for (const v of [l.images.background, l.images.top]) {
+    if (!v) continue;
+    const old = levelSize.get(v);
+    levelSize.set(v, { x: Math.max(old?.x ?? 0, l.size.x), y: Math.max(old?.y ?? 0, l.size.y) });
+  }
   for (const v of [l.images.background, l.images.top, ...Object.values(l.style.images)]) if (v) imageNames.add(v);
   for (const v of [l.sounds.background, l.style.sounds.timer]) if (v) soundNames.add(v);
 }
 
 const imgDir = join(root, "apps", "web", "public", "classic", "img");
 const sndDir = join(root, "apps", "web", "public", "classic", "snd");
+rmSync(imgDir, { recursive: true, force: true }); // generated: only what is imported now stays
 mkdirSync(imgDir, { recursive: true });
 mkdirSync(sndDir, { recursive: true });
 
@@ -174,14 +193,23 @@ const find = (name: string, dirs: string[]): string | null => {
   }
   return null;
 };
+// Only the Retina (@2x) images, in WebP: every phone and tablet has a dense
+// screen, and on a PC the 320×480 game is drawn enlarged anyway. Drawings with
+// few colours (sprites, icons, buttons) stay lossless; level pictures and the
+// large menu drawings are lossy, at a quality where no difference shows.
+const lossy = (name: string) => levelSize.has(name) || /^(Default|main|mainMenu|credits|pauseMenu|help\d|allunlocked|success|fail|choose-level-(multi|back|forward)|windmill\d+)\.png$/.test(name);
 const missing: string[] = [];
 for (const name of [...imageNames].sort()) {
-  const hd = name.replace(/\.png$/, "@2x.png");
-  for (const n of [name, hd]) {
-    const src = find(n, ["Usate/Resized", "Usate"]);
-    if (src) copyFileSync(src, join(imgDir, n));
-    else missing.push(n);
+  const src = find(name.replace(/\.png$/, "@2x.png"), ["Usate/Resized", "Usate"]);
+  if (!src) {
+    missing.push(name);
+    continue;
   }
+  const size = levelSize.get(name);
+  const args = [src, ...(size ? ["-crop", `${size.x * 2}x${size.y * 2}+0+0`, "+repage"] : []),
+    ...(lossy(name) ? ["-quality", "84", "-define", "webp:method=6"] : ["-define", "webp:lossless=true", "-define", "webp:method=6"]),
+    join(imgDir, name.replace(/\.png$/, ".webp"))];
+  execFileSync("magick", args);
 }
 for (const name of [...soundNames].sort()) {
   const dest = join(sndDir, `${name}.mp3`);

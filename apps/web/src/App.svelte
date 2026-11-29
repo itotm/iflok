@@ -1,7 +1,8 @@
 <script lang="ts">
   import Home from "./lib/Home.svelte";
-  import Classic from "./lib/Classic.svelte";
+  import ClassicApp from "./lib/classic/ClassicApp.svelte";
   import Placeholder from "./lib/Placeholder.svelte";
+  import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
 
   // routes: #home (start page), #classic, #editor, #modern
   type Page = "home" | "classic" | "editor" | "modern";
@@ -17,37 +18,40 @@
     window.scrollTo(0, 0);
   }
 
-  const nav: { id: Page; label: string }[] = [
-    { id: "home", label: "iFlok" },
-    { id: "classic", label: "Gioca 2010" },
-    { id: "editor", label: "Editor" },
-    { id: "modern", label: "Moderno" },
+  const nav: { id: Page; label: TextKey }[] = [
+    { id: "home", label: "navHome" },
+    { id: "classic", label: "navClassic" },
+    { id: "editor", label: "navEditor" },
+    { id: "modern", label: "navModern" },
   ];
+  const t = i18n.t;
 </script>
 
 <svelte:window onpopstate={() => (page = parse(location.hash))} onhashchange={() => (page = parse(location.hash))} />
 
-<header class="sticky top-0 z-40 flex h-12 items-stretch gap-1 border-b border-grass/30 bg-paper px-2">
-  {#each nav as n (n.id)}
-    <a href="#{n.id}" class="flex items-center px-3 font-bold {page === n.id ? 'text-grass underline decoration-4 underline-offset-8' : 'text-ink'}"
-      onclick={(e) => { e.preventDefault(); go(n.id); }}>{n.label}</a>
-  {/each}
-</header>
+{#if page === "classic"}
+  <ClassicApp onLeave={() => go("home")} />
+{:else}
+  <header class="sticky top-0 z-40 flex h-12 items-stretch gap-1 border-b border-grass/30 bg-paper px-2">
+    {#each nav as n (n.id)}
+      <a href="#{n.id}" class="flex items-center px-3 font-bold {page === n.id ? 'text-grass underline decoration-4 underline-offset-8' : 'text-ink'}"
+        onclick={(e) => { e.preventDefault(); go(n.id); }}>{t(n.label)}</a>
+    {/each}
+    <div class="ml-auto flex items-center">
+      {#each ["it", "en"] as l (l)}
+        <button class="px-2 py-1 text-xs font-bold tracking-widest {i18n.lang === l ? 'text-grass underline underline-offset-4' : 'text-ink/60'}"
+          onclick={() => i18n.set(l as Lang)} aria-pressed={i18n.lang === l}>{l.toUpperCase()}</button>
+      {/each}
+    </div>
+  </header>
 
-<main>
-  {#if page === "home"}
-    <Home {go} />
-  {:else if page === "classic"}
-    <Classic />
-  {:else if page === "editor"}
-    <Placeholder title="Editor dei livelli">
-      Un editor nel browser per disegnare livelli: recinti, ostacoli, fango, ruscelli, ponti, animali e decorazioni,
-      con prova immediata, esportazione in file e link da condividere.
-    </Placeholder>
-  {:else}
-    <Placeholder title="iFlok moderno">
-      Una versione nuova con la grafica mai usata (il lupo, le galline, il toro, gli animali sott'acqua), livelli più
-      grandi e la possibilità di giocare i livelli creati con l'editor.
-    </Placeholder>
-  {/if}
-</main>
+  <main>
+    {#if page === "home"}
+      <Home {go} />
+    {:else if page === "editor"}
+      <Placeholder title={t("editorTitle")}>{t("editorText")}</Placeholder>
+    {:else}
+      <Placeholder title={t("modernTitle")}>{t("modernText")}</Placeholder>
+    {/if}
+  </main>
+{/if}

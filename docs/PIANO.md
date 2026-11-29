@@ -67,6 +67,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Video della presentazione del 2010 nel sito (MP4 generato da `import-classic`).
 - Workflow CI `.github/workflows/pages.yml`.
 - Matematica deterministica nel motore e server di sviluppo in HTTPS per la rete locale.
+- F1: il gioco del 2010 completo, con i menu originali, i tre controlli e le immagini ottimizzate (sezione 5).
 
 ## 4. Architettura
 
@@ -103,7 +104,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 ### 4.5 Grafica e suoni
 
-- `import-classic` (fatto) per il 2010; da aggiungere: ritaglio delle immagini dei livelli (oggi sono texture quadrate a potenza di 2, con spazio vuoto), conversione in WebP con PNG di riserva, atlante degli sprite.
+- `import-classic` (fatto) per il 2010: immagini dei livelli ritagliate (erano texture quadrate a potenza di 2, con spazio vuoto) e convertite in WebP, solo nella versione Retina (WebP c'è su tutti i browser di oggi, Safari compreso, quindi niente PNG di riserva); 5,6 MB in tutto. Un atlante degli sprite non serve: sono pochi e piccoli.
 - `import-modern` (da fare): prende i componenti da `grafica/` dell'archivio, li ritaglia e scala (1x/2x), genera il catalogo v2.
 - Suoni in MP3 (compatibili ovunque); per il moderno eventualmente Opus con MP3 di riserva.
 - Grafica nuova per il moderno: prevista, si deciderà più avanti cosa e chi.
@@ -182,12 +183,16 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - [x] matematica deterministica nel motore (4.1), con test dell'impronta della simulazione classica
 - [x] confronto visivo con il gioco originale (`iFLok presentazione.mov` e il video YouTube "iFlok 2.0"; quello "iFlok" è della 1.0, con un'altra grafica). Uguali: sfondi e "top" (scarto 0 punti), posizioni iniziali, scala e orientamento degli sprite, ordine ombra/corpo/testa, recinti, frecce, mappa, comportamento del gregge a vista. Velocità misurate fotogramma per fotogramma nel video: cane 417 punti/s (motore 450, cioè 15 per passo), pecore 90-146 punti/s (motore 100-145 tra facile e difficile). Corretti nel disegno: cronometro (fascia che si svuota in senso antiorario), contatore delle pecore dentro il cronometro, pulsante di pausa originale che sparisce quando il cane si avvicina all'angolo, animazioni a un fotogramma ogni 3 passi (il mulino girava 3 volte troppo veloce). Il prato nei video è più chiaro per la registrazione, non per il gioco.
 
-### F1. iFlok 2010 completo
-- menu originali: titolo, play/choose/how to/credits, scelta livello a gruppi di 5 con i cartelli disegnati, facile/normale/difficile, schermate di pausa, successo e fallimento con i timbri, "all unlocked", aiuto in 3 pagine, crediti
-- controlli: tocco (fatto), d-pad, inclinazione del telefono (su iOS richiede un permesso)
-- sblocco progressivo dei livelli come nel 2010, record, medaglie, ultima partita, impostazioni audio e controllo
-- ottimizzazione di immagini e suoni, prova su telefoni vecchi
-- testi in italiano e inglese
+### F1. iFlok 2010 completo (fatto)
+- [x] menu originali ricostruiti da `MainWindow.xib` e `MainView.m`, con le stesse posizioni, gli stessi caratteri e le stesse animazioni (0,5 s): schermata di avvio "LOADING", menu principale (play, choose level, how to, credits, controllo, audio), scelta del livello a gruppi di 5 sui cartelli disegnati con record, medaglie e lucchetti, facile/normale/difficile con la spunta, aiuto in 3 pagine, crediti, pausa, successo e fallimento con i timbri, livello e tempo scritti sul timbro, "new record", medaglia, "all levels unlocked". Tutto sta su un "palco" di 320×480 punti ingrandito alla finestra, con bande ai lati; un pulsante discreto in alto a sinistra del menu riporta al sito (non c'era nel 2010)
+- [x] controlli: tocco, d-pad (con i due cerchi che spariscono quando si tocca lo schermo) e inclinazione (`devicemotion` con lo stesso filtro passa-basso del 2010; su iPhone e iPad il permesso si chiede al tocco che sceglie l'inclinazione o avvia il livello; se è negato si passa al d-pad). Il pulsante del controllo gira tocco → inclinazione → d-pad come nel 2010; dove non c'è un sensore di movimento (PC) l'inclinazione si salta. Da tastiera (frecce o WASD) si gioca con qualunque controllo; P o Esc per la pausa
+- [x] sblocco, record, medaglie, ultima partita, impostazioni audio e controllo come `SavesDatabase.m`. Valori iniziali presi da `savesv2.db`, il database che l'app installava: difficoltà normale e **livelli 1-21 già giocabili** su ogni difficoltà (il primo da sbloccare è il 22). Difetti conservati: la prima vittoria non è mai "new record" (B5), "all levels unlocked" a ogni vittoria del 40 (B6)
+- [x] musica del menu e del livello che riprende da dove era stata messa in pausa; schermo sempre acceso durante la partita (Wake Lock); pausa automatica quando la pagina va in background
+- [x] immagini ottimizzate (4.5): da 33 MB a 5,6 MB. Solo le versioni Retina (@2x), in WebP; le immagini dei livelli ritagliate alla dimensione del livello (erano texture quadrate a potenza di 2); senza perdita per sprite, pulsanti e icone, con perdita (qualità 84) per i livelli e i disegni grandi dei menu. Suoni MP3 (2,1 MB), più `allunlocked`
+- [x] crediti: i collegamenti a freesound e Creative Commons aggiornati agli indirizzi di oggi; il sito del 2010 porta a questo sito; YouTube al canale `iflokapp`; mail, Twitter e Facebook del 2010 non esistono più e restano solo come immagini
+- [x] testi del sito in italiano e inglese (`i18n.svelte.ts`, scelta in alto a destra); le schermate del gioco restano quelle disegnate nel 2010, in inglese
+- carattere: le etichette usano American Typewriter come nell'originale, presente su iPhone, iPad e Mac; altrove un carattere da macchina da scrivere di sistema
+- da provare sui dispositivi veri: inclinazione su Android e iPad (segni degli assi e permesso), prestazioni sui telefoni meno recenti
 
 ### F2. App installabile e offline
 - service worker, installazione, aggiornamenti, icone "maskable", schermata di avvio
@@ -241,7 +246,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 
 Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto.
 
-1. F1 e F2 insieme: il gioco 2010 completo e installabile è la prima cosa da far provare.
+1. F1 (fatto) e F2: il gioco 2010 completo e installabile è la prima cosa da far provare.
 2. F3 (presentazione) in parallelo.
 3. F4 e F5, che condividono il formato v2.
 4. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
@@ -332,6 +337,6 @@ Controllati senza problemi: nessun animale nasce dentro muri, sassi o recinti; t
 
 ### D. Differenze del porting
 
-Confronto riga per riga di `world.ts` e `math.ts` con `Level.m`, `Sheep.m`, `Dog.m`, `Bonus.m`, `MathUtils.m` e `MedalType.c`: formule, ordine dei calcoli e stranezze sono uguali, nessun errore di porting nel motore. Differenze volute: tempo in passi (B1-B3), numeri casuali con seme (sfc32 al posto di `arc4random`, stesso ordine di estrazione). Nell'interfaccia del prototipo le frecce della tastiera simulano un tocco a 60 px dal cane (il d-pad vero e l'inclinazione arrivano in F1).
+Confronto riga per riga di `world.ts` e `math.ts` con `Level.m`, `Sheep.m`, `Dog.m`, `Bonus.m`, `MathUtils.m` e `MedalType.c`: formule, ordine dei calcoli e stranezze sono uguali, nessun errore di porting nel motore. Differenze volute: tempo in passi (B1-B3), numeri casuali con seme (sfc32 al posto di `arc4random`, stesso ordine di estrazione). Da tastiera le frecce danno lo stesso movimento attraverso il controllo scelto (con il tocco, un dito a 60 punti dal cane).
 
 Script delle verifiche: fuori dal repo, nella cartella di lavoro del 29/11/2026.

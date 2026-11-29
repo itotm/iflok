@@ -6,18 +6,13 @@
 
 import { DISPLAY, isIntersectionSS, type Actor, type Point, type World } from "@iflok/engine";
 
-const BASE = "./classic/img/";
+/** an image of the 2010 game, by its original name (sheep_body.png → the Retina WebP) */
+export const imageUrl = (name: string): string => `./classic/img/${name.replace(/\.png$/, "")}.webp`;
 
+/** the images of the game: only the Retina (@2x) versions are published, 2 pixels per point */
 export class Images {
-  readonly hd: boolean;
-  /** pixels per point of the loaded images */
-  readonly scale: number;
+  readonly scale = 2;
   private map = new Map<string, HTMLImageElement>();
-
-  constructor(hd: boolean) {
-    this.hd = hd;
-    this.scale = hd ? 2 : 1;
-  }
 
   async load(names: Iterable<string>): Promise<void> {
     const jobs: Promise<void>[] = [];
@@ -25,7 +20,7 @@ export class Images {
       if (!name || this.map.has(name)) continue;
       const img = new Image();
       img.decoding = "async";
-      img.src = BASE + (this.hd ? name.replace(/\.png$/, "@2x.png") : name);
+      img.src = imageUrl(name);
       this.map.set(name, img);
       jobs.push(img.decode().catch(() => undefined));
     }

@@ -22,15 +22,15 @@ Status: early work. The plan (in Italian) is in [docs/PIANO.md](docs/PIANO.md).
 |---|---|
 | `packages/engine` | simulation (faithful port of the 2010 code), level format, classic levels in `levels/classic.json` |
 | `apps/web` | website: Svelte 5, Tailwind CSS 4, canvas renderer |
-| `scripts` | `import-classic.ts`: converts the original level database and imports graphics and sounds from the archive |
+| `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive |
 | `docs` | development plan |
 
 ## Running it
 
 Node.js ≥ 22.18, pnpm and Git LFS (graphics and sounds are stored with LFS).
 `pnpm import-classic` regenerates levels, graphics and sounds from the archive
-of the original project (`ffmpeg` converts the sounds); it is only needed when
-the import changes.
+of the original project (ImageMagick converts the images to WebP, `ffmpeg` the
+sounds and the video); it is only needed when the import changes.
 
 ```sh
 pnpm install
