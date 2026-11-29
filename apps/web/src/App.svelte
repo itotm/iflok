@@ -33,9 +33,9 @@
 {#if page === "classic"}
   <ClassicApp onLeave={() => go("home")} />
 {:else}
-  <header class="sticky top-0 z-40 flex h-12 items-stretch gap-1 border-b border-grass/30 bg-paper px-2">
+  <header class="sticky top-0 z-40 flex h-12 items-stretch gap-0.5 border-b border-grass/30 bg-paper px-2">
     {#each nav as n (n.id)}
-      <a href="#{n.id}" class="flex items-center px-3 font-bold {page === n.id ? 'text-grass underline decoration-4 underline-offset-8' : 'text-ink'}"
+      <a href="#{n.id}" class="flex items-center px-2 text-sm font-bold whitespace-nowrap sm:px-3 sm:text-base {page === n.id ? 'text-grass underline decoration-4 underline-offset-8' : 'text-ink'}"
         onclick={(e) => { e.preventDefault(); go(n.id); }}>{t(n.label)}</a>
     {/each}
     <div class="ml-auto flex items-center">

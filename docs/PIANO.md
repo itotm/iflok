@@ -61,7 +61,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 29/11/2026:
 
 - Grafica e suoni del 2010 nel repository con Git LFS (`.gitattributes`), non più esclusi da `.gitignore`.
-- Pagina di presentazione: "quattro amici", data della 1.0, iFlok Free, crediti dall'app, i due video YouTube.
+- Pagina di presentazione: "quattro amici", data della 1.0, iFlok Free, crediti dall'app, i due video YouTube (completata in F3).
 - Studio del multigiocatore in rete locale (sezione 4.7) e analisi dei difetti del 2010 (sezione 10).
 - Licenze nel README (grafica CC BY-SA 4.0 con il testo in `LICENSES/`, suoni CC Sampling Plus 1.0) e crediti.
 - Video della presentazione del 2010 nel sito (MP4 generato da `import-classic`).
@@ -69,6 +69,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Matematica deterministica nel motore e server di sviluppo in HTTPS per la rete locale.
 - F1: il gioco del 2010 completo, con i menu originali, i tre controlli e le immagini ottimizzate (sezione 5).
 - F2: app installabile che funziona senza rete, con l'avviso delle versioni nuove.
+- F3: pagina di presentazione completa, in italiano e inglese, con la demo del gregge.
 
 ## 4. Architettura
 
@@ -203,11 +204,13 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - [x] provato con Chromium: precache completa, gioco offline (menu e un livello grande), avviso e passaggio alla versione nuova
 - da provare sui dispositivi veri: installazione su Android (Chrome), iPhone e iPad (Safari), PC; uso senza rete. Per le prove in rete locale: `pnpm build && pnpm preview:lan`
 
-### F3. Pagina di presentazione
-- storia e cronologia (2009-2010), i quattro autori, iFlok Free
-- schermate, recensione (titolo e link), video (presentazione del 2010 ospitata nel sito e i due video YouTube)
-- tecnica: come funziona il gregge (con una piccola demo interattiva delle forze, sullo stile dei diagrammi del manuale di paintarena)
-- collegamenti a gioco, editor, moderno e sorgenti
+### F3. Pagina di presentazione (fatto)
+- [x] storia e cronologia 2009-2010, dalla traccia della presentazione scritta dagli autori (`grafica/Ito/Traccia presentazione.txt` dell'archivio) e dalle date dell'App Store: le motivazioni, la ventina di idee, l'obiettivo dei tre mesi diventato un anno e mezzo, l'editor e il simulatore in C#, il porting su iPhone (da 50 a 30 fotogrammi al secondo, da cinque a due strati), la 1.0 del 15 giugno 2010, la 2.0 e iFlok Free a novembre, il ritorno nel 2026; gli errori e i punti di forza che gli autori segnavano rileggendo il progetto
+- [x] i quattro autori con il loro ruolo, e un paragrafo sulla grafica (stile, personaggi in tre parti, paesaggi vettoriali, timbri, sole e temporale)
+- [x] schermate, recensione (titolo e link), video (presentazione del 2010 ospitata nel sito, i due video YouTube al clic)
+- [x] "Come funziona il gregge": le spinte k / dⁿ spiegate in parole, una **demo dal vivo** con il motore vero (il cane segue il mouse o il dito; numero di pecore, pecora nera, campi visibili) e due grafici interattivi delle leggi del 2010: la spinta del cane (dentro i 120 punti supera sempre la velocità massima della pecora) e quella tra due pecore (respinge solo quasi a contatto, poi attira fino a 150 punti). La pecora nera differisce per due numeri: teme il cane la metà e il gregge la respinge
+- [x] collegamenti a gioco, editor, moderno e sorgenti (GitHub)
+- [x] tutta la pagina in italiano e inglese
 
 ### F4. Editor dei livelli (PC e tablet)
 - canvas con zoom e spostamento (anche con due dita sul tablet), griglia e aggancio, annulla/ripeti
@@ -252,7 +255,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto.
 
 1. F1 e F2 (fatti): il gioco 2010 completo e installabile è la prima cosa da far provare.
-2. F3 (presentazione) in parallelo.
+2. F3 (presentazione, fatta).
 3. F4 e F5, che condividono il formato v2.
 4. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
 5. F7, pubblicazione.

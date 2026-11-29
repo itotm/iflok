@@ -1,9 +1,18 @@
 <script lang="ts">
-  // Start page: the project of 2010. Draft: texts, credits and quotes are
-  // still to be confirmed (see docs/PIANO.md).
+  // Start page: the iFlok project of 2009-2010, how the flock works, and the
+  // way to the game, the editor, the modern version and the sources.
+  // The story comes from the outline the authors wrote for a talk about the
+  // project (in the archive), the dates from the App Store.
   import { i18n } from "./i18n.svelte.ts";
   import { pwa } from "./pwa.svelte.ts";
+  import FlockDemo from "./FlockDemo.svelte";
+  import ForceChart from "./ForceChart.svelte";
+  import classicPack from "@iflok/engine/levels/classic.json";
+  import type { LevelPack } from "@iflok/engine";
+
   let { go }: { go: (page: string) => void } = $props();
+
+  const SOURCES = "https://github.com/itotm/iflok";
 
   // the videos are loaded only on request: no contact with YouTube before a click
   const videos = [
@@ -11,6 +20,106 @@
     { id: "LiFkW43F0GQ", title: "iFlok" },
   ];
   let playing = $state<string | null>(null);
+
+  // the force laws of the classic sheep and dog, normal difficulty
+  const pack = classicPack as unknown as LevelPack;
+  const sheep = pack.catalog.sheep["1"].params![1];
+  const dog = pack.catalog.dogs["1"];
+  const R = pack.catalog.sheep["1"].r + dog.r;
+  const dogPush = (d: number) => (d > dog.effectDistance ? 0 : (sheep.dogMultiplier * dog.multiplier) / Math.max(0.5, d - R) ** dog.exponent);
+  const flock = (d: number) => sheep.flockMultiplier * sheep.flockWeight
+    * (sheep.nearFlockCoefficient / Math.max(0.5, d) ** sheep.nearFlockExponent + sheep.farFlockCoefficient / Math.max(0.5, d) ** sheep.farFlockExponent);
+
+  const T = {
+    it: {
+      tagline: "Un cane, un gregge, un recinto. Il gioco per iPhone del 2010, rifatto per il browser.",
+      play: "Gioca la versione 2010", editor: "Editor dei livelli", modern: "iFlok moderno",
+      storyTitle: "La storia",
+      storyIntro: "iFlok è nato da quattro amici che volevano provare a fare un'app: perché no, per fare un'esperienza nuova, e magari per guadagnarci qualcosa. Su una ventina di idee hanno scelto la più immediata: un cane da pastore che porta le pecore nel recinto, un gioco per tutti, bambini compresi. Il giocatore tocca lo schermo, il cane corre verso il dito, le pecore scappano dal cane e si muovono in gruppo; bisogna portarle tutte nel recinto prima che finisca il tempo.",
+      timeline: [
+        ["2009", "L'idea e il piano: come funziona il gioco, quali animali, quanti livelli, tre difficoltà, una versione gratuita. L'obiettivo era pubblicare entro tre mesi; ci è voluto un anno e mezzo."],
+        ["2009", "Prima un editor e un simulatore su PC, in C#, in circa tre mesi: ogni oggetto attira o respinge gli altri con una legge simile alla gravità, e le pecore hanno più di quaranta parametri di comportamento. Flessibile, ma difficile da tarare."],
+        ["2009-2010", "Poi il porting su iPhone, in Objective-C con OpenGL ES e SQLite. Doveva girare anche sugli iPhone più vecchi: l'obiettivo di 50 fotogrammi al secondo è sceso a 30 con una ventina di animali, e gli strati di ogni livello da cinque a due."],
+        ["15 giugno 2010", "iFlok 1.0 sull'App Store, con 20 livelli."],
+        ["Novembre 2010", "iFlok 2.0: 40 livelli, medaglie a tempo, il bonus dell'osso, ponti, fango, ruscelli, mucche e la pecora nera. Accanto, iFlok Free: gratuita, con i primi 10 livelli."],
+        ["2026", "iFlok torna nel browser, con il codice aperto: il gioco del 2010 com'era, un editor dei livelli e una versione nuova."],
+      ],
+      lookBack: "Rileggendo il progetto, gli autori segnavano come errori la difficoltà, troppo alta, e il nome; come punti di forza la grafica, l'icona e la posizione nello store.",
+      artTitle: "La grafica",
+      art: "Stile cartoon, semplice, perché su uno schermo piccolo troppi dettagli confondono. I personaggi sono disegnati in vettoriale e divisi in tre parti (ombra, corpo e testa), così si girano e si sovrappongono bene; dalla stessa pecora nascono il montone, l'agnello e la pecora nera, dallo stesso cane il lupo. I paesaggi sono composti da elementi vettoriali (recinti, muretti, laghetti); il 3D è rimasto solo per il mulino animato. Le schermate di fine livello hanno il timbro rosso, il sole per la vittoria e il temporale per la sconfitta.",
+      authorsTitle: "Gli autori",
+      authors: [["Fabrizio Ferrari", "sviluppo"], ["Giuseppe Neri", "sviluppo"], ["Gianluca Guarini", "grafica"], ["Tiziana Pinciroli", "grafica"]],
+      shot: "Schermata di iFlok, 2010",
+      pressTitle: "Dicevano di noi",
+      review: "iFlok – La recensione completa di iPhoneItalia",
+      videosTitle: "I video",
+      presentation: "La presentazione del 2010: una partita nel simulatore dell'iPhone, i menu, i livelli con il fiume e i muretti.",
+      ytLoad: "Il video viene caricato da YouTube solo dopo il clic.",
+      ytOpen: "Apri su YouTube",
+      howTitle: "Come funziona il gregge",
+      how1: "Non c'è un percorso scritto: ogni pecora, a ogni passo (30 al secondo), somma delle spinte e si muove nella direzione che ne risulta. Ogni spinta segue una legge del tipo k / dⁿ, come la gravità: forte da vicino, debole da lontano, e nulla oltre una certa distanza.",
+      how2: "Le spinte sono: un po' di caso e l'inerzia del passo precedente; la fuga dal cane; le altre pecore, che respingono se troppo vicine e attirano fino a 150 punti di distanza; muri, sassi e bordi; il cibo; il centro del recinto; la corrente dei ruscelli. La pecora però non può fare più di circa 4 punti per passo né girare più di 11 gradi per passo, e sotto una spinta minima sta ferma. Ogni animale ha i parametri variati del ±10%, quindi nessuna pecora è uguale a un'altra.",
+      how3: "La pecora nera ha due soli numeri diversi: teme il cane la metà, e il coefficiente del gregge lontano è positivo invece che negativo, quindi le altre pecore la respingono invece di attirarla. Per questo va per conto suo.",
+      chartDog: "La spinta del cane su una pecora",
+      chartDogNote: "Dentro i 120 punti il cane spinge sempre più forte di quanto la pecora possa correre: la pecora scappa alla velocità massima. Oltre, il cane non c'è.",
+      chartFlock: "La spinta di un'altra pecora",
+      chartFlockNote: "Sopra lo zero respinge, sotto attira. Due pecore si respingono solo quando quasi si toccano; poi si attirano, sempre meno, fino a 150 punti.",
+      distCentres: "distanza tra i centri (punti)",
+      distGap: "spazio tra le due pecore (punti)",
+      maxSpeed: "velocità massima: 4 punti per passo",
+      tipDog: (d: number, v: number) => `${d.toFixed(0)} punti: ${v === 0 ? "nessuna spinta" : `spinta ${v.toFixed(v < 10 ? 1 : 0)}`}`,
+      tipFlock: (d: number, v: number) => `${d.toFixed(1)} punti: ${v > 0 ? "respinge" : "attira"} ${Math.abs(v).toFixed(2)}`,
+      linksTitle: "Da qui",
+      links: [["classic", "Gioca la versione 2010", "I 40 livelli originali, anche installata sul telefono e senza rete."], ["editor", "Editor dei livelli", "In arrivo: disegnare livelli e condividerli con un file."], ["modern", "iFlok moderno", "In arrivo: livelli grandi, il lupo, le galline, il multigiocatore in rete locale."]],
+      sources: "Il codice sorgente", sourcesNote: "GNU GPL 3 o successiva, su GitHub.",
+      creditsTitle: "Crediti (2010)", dev: "Sviluppo", graphics: "Grafica", sounds: "Suoni", from: "da", licence: "licenza",
+    },
+    en: {
+      tagline: "A dog, a flock, a pen. The 2010 iPhone game, remade for the browser.",
+      play: "Play the 2010 version", editor: "Level editor", modern: "Modern iFlok",
+      storyTitle: "The story",
+      storyIntro: "iFlok was made by four friends who wanted to try making an app: why not, for a new experience, and maybe to earn something. Out of some twenty ideas they picked the most immediate one: a sheepdog bringing sheep into a pen, a game for everyone, children included. You touch the screen, the dog runs towards your finger, the sheep run away from the dog and move as a flock; you have to bring them all into the pen before time runs out.",
+      timeline: [
+        ["2009", "The idea and the plan: how the game works, which animals, how many levels, three difficulties, a free version. The goal was to publish within three months; it took a year and a half."],
+        ["2009", "First an editor and a simulator on the PC, in C#, in about three months: every object attracts or repels the others with a gravity-like law, and the sheep have more than forty behaviour parameters. Flexible, but hard to tune."],
+        ["2009-2010", "Then the port to the iPhone, in Objective-C with OpenGL ES and SQLite. It had to run on the oldest iPhones too: the 50 frames per second target came down to 30 with about twenty animals, and the layers of each level from five to two."],
+        ["15 June 2010", "iFlok 1.0 on the App Store, with 20 levels."],
+        ["November 2010", "iFlok 2.0: 40 levels, time medals, the bone bonus, bridges, mud, streams, cows and the black sheep. Alongside it, iFlok Free: free, with the first 10 levels."],
+        ["2026", "iFlok comes back in the browser, as open source: the 2010 game as it was, a level editor and a new version."],
+      ],
+      lookBack: "Looking back, the authors listed the difficulty, too high, and the name as mistakes; the graphics, the icon and the placement in the store as strengths.",
+      artTitle: "The graphics",
+      art: "A simple cartoon style, because on a small screen too much detail is confusing. The characters are drawn as vectors and split into three parts (shadow, body and head), so they turn and overlap well; the same sheep gave the ram, the lamb and the black sheep, the same dog gave the wolf. The landscapes are made of vector pieces (fences, walls, ponds); 3D stayed only for the animated windmill. The end-of-level screens have the red stamp, the sun for a win and the storm for a loss.",
+      authorsTitle: "The authors",
+      authors: [["Fabrizio Ferrari", "development"], ["Giuseppe Neri", "development"], ["Gianluca Guarini", "graphics"], ["Tiziana Pinciroli", "graphics"]],
+      shot: "Screenshot of iFlok, 2010",
+      pressTitle: "Press",
+      review: "iFlok – La recensione completa di iPhoneItalia (in Italian)",
+      videosTitle: "Videos",
+      presentation: "The 2010 presentation: a game in the iPhone simulator, the menus, the levels with the river and the walls.",
+      ytLoad: "The video is loaded from YouTube only after the click.",
+      ytOpen: "Open on YouTube",
+      howTitle: "How the flock works",
+      how1: "There is no scripted path: at every step (30 per second) each sheep adds up a set of pushes and moves in the resulting direction. Each push follows a law like k / dⁿ, as gravity does: strong up close, weak far away, and nothing beyond a certain distance.",
+      how2: "The pushes are: a bit of chance and the momentum of the previous step; fleeing the dog; the other sheep, which repel when too close and attract up to 150 points away; walls, rocks and borders; food; the centre of the pen; the current of the streams. But a sheep cannot move more than about 4 points per step or turn more than 11 degrees per step, and below a minimum push it stands still. Every animal has its parameters varied by ±10%, so no two sheep are alike.",
+      how3: "The black sheep differs by just two numbers: it fears the dog half as much, and its far-flock coefficient is positive instead of negative, so the other sheep push it away instead of pulling it in. That is why it goes its own way.",
+      chartDog: "The dog's push on a sheep",
+      chartDogNote: "Within 120 points the dog always pushes harder than the sheep can run: the sheep flees at full speed. Beyond that, the dog does not exist.",
+      chartFlock: "The push of another sheep",
+      chartFlockNote: "Above zero it repels, below it attracts. Two sheep repel only when they almost touch; then they attract, less and less, up to 150 points.",
+      distCentres: "distance between centres (points)",
+      distGap: "gap between the two sheep (points)",
+      maxSpeed: "top speed: 4 points per step",
+      tipDog: (d: number, v: number) => `${d.toFixed(0)} points: ${v === 0 ? "no push" : `push ${v.toFixed(v < 10 ? 1 : 0)}`}`,
+      tipFlock: (d: number, v: number) => `${d.toFixed(1)} points: ${v > 0 ? "repels" : "attracts"} ${Math.abs(v).toFixed(2)}`,
+      linksTitle: "From here",
+      links: [["classic", "Play the 2010 version", "The 40 original levels, also installed on your phone and offline."], ["editor", "Level editor", "Coming soon: draw levels and share them as a file."], ["modern", "Modern iFlok", "Coming soon: large levels, the wolf, the hens, multiplayer on the local network."]],
+      sources: "The source code", sourcesNote: "GNU GPL 3 or later, on GitHub.",
+      creditsTitle: "Credits (2010)", dev: "Development", graphics: "Graphics", sounds: "Sounds", from: "from", licence: "licence",
+    },
+  };
+  const t = $derived(T[i18n.lang]);
+  const ccBySa = $derived(`https://creativecommons.org/licenses/by-sa/4.0/${i18n.lang === "it" ? "deed.it" : ""}`);
 </script>
 
 <section class="bg-grass text-white">
@@ -18,11 +127,11 @@
     <img src="./classic/site/logo.png" alt="" class="h-32 w-32 rounded-3xl shadow-lg" />
     <div>
       <h1 class="text-4xl font-black">iFlok</h1>
-      <p class="mt-1 text-lg">Un cane, un gregge, un recinto. Il gioco per iPhone del 2010, rifatto per il browser.</p>
+      <p class="mt-1 text-lg">{t.tagline}</p>
       <div class="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-        <button class="rounded-lg bg-hay px-4 py-2 font-bold text-ink" onclick={() => go("classic")}>Gioca la versione 2010</button>
-        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("editor")}>Editor dei livelli</button>
-        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("modern")}>iFlok moderno</button>
+        <button class="rounded-lg bg-hay px-4 py-2 font-bold text-ink" onclick={() => go("classic")}>{t.play}</button>
+        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("editor")}>{t.editor}</button>
+        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("modern")}>{t.modern}</button>
       </div>
       {#if pwa.canInstall}
         <p class="mt-3 text-sm"><button class="rounded-lg bg-white px-3 py-1 font-bold text-grass" onclick={() => pwa.install()}>{i18n.t("install")}</button>
@@ -34,68 +143,124 @@
   </div>
 </section>
 
-<section class="mx-auto max-w-3xl space-y-4 p-4">
-  <h2 class="text-xl font-black text-grass">La storia</h2>
-  <p>iFlok è nato nel 2009 come progetto di quattro amici: un gioco semplice e immediato, per tutti, bambini compresi.
-    Il giocatore è un cane da pastore: tocca lo schermo e il cane corre verso il dito, le pecore scappano dal cane
-    e si muovono in gruppo. Bisogna portarle tutte nel recinto prima che finisca il tempo.</p>
-  <p>Dietro c'era un motore fatto in casa: ogni oggetto attira o respinge gli altri con una legge simile alla
-    gravità, e ogni pecora ha più di quaranta parametri di comportamento. I livelli si disegnavano con un editor
-    per PC, con un simulatore per provarli subito; il gioco usava SQLite e OpenGL ES.</p>
-  <p>La prima versione è uscita sull'App Store il 15 giugno 2010 con 20 livelli; la 2.0, a novembre 2010, ne aveva 40,
-    con fango, ruscelli, ponti, mucche, la pecora nera e il bonus dell'osso. Accanto c'era iFlok Free, gratuita, con i
-    primi 10 livelli.</p>
+<div class="mx-auto max-w-3xl space-y-10 p-4 pb-12">
+  <section class="space-y-4">
+    <h2 class="text-2xl font-black text-grass">{t.storyTitle}</h2>
+    <p>{t.storyIntro}</p>
+    <ol class="relative space-y-4 border-l-4 border-grass/30 pl-5">
+      {#each t.timeline as [when, what], i (i)}
+        <li class="relative">
+          <span class="absolute top-1.5 -left-[29px] h-3.5 w-3.5 rounded-full border-4 border-paper bg-grass"></span>
+          <div class="text-sm font-black text-grass">{when}</div>
+          <p>{what}</p>
+        </li>
+      {/each}
+    </ol>
+    <p class="text-sm italic">{t.lookBack}</p>
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {#each [1, 2, 3, 4] as i (i)}
+        <img src="./classic/site/screenshot{i}.png" alt={t.shot} class="w-full rounded-lg shadow" loading="lazy" />
+      {/each}
+    </div>
+  </section>
 
-  <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-    {#each [1, 2, 3, 4] as i (i)}
-      <img src="./classic/site/screenshot{i}.png" alt="Schermata di iFlok, 2010" class="w-full rounded-lg shadow" loading="lazy" />
-    {/each}
-  </div>
+  <section class="space-y-3">
+    <h2 class="text-2xl font-black text-grass">{t.authorsTitle}</h2>
+    <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {#each t.authors as [name, role] (name)}
+        <li class="rounded-lg bg-hay/50 p-3"><div class="font-bold">{name}</div><div class="text-sm">{role}</div></li>
+      {/each}
+    </ul>
+    <h3 class="pt-2 text-lg font-black text-grass">{t.artTitle}</h3>
+    <p>{t.art}</p>
+  </section>
 
-  <h2 class="text-xl font-black text-grass">Dicevano di noi</h2>
-  <blockquote class="border-l-4 border-grass pl-3">
-    <p><a class="font-bold text-grass underline" href="https://www.iphoneitalia.com/?p=121025" target="_blank" rel="noopener noreferrer">
-      iFlok – La recensione completa di iPhoneItalia</a> (2010)</p>
-  </blockquote>
+  <section class="space-y-4">
+    <h2 class="text-2xl font-black text-grass">{t.howTitle}</h2>
+    <div class="grid gap-6 md:grid-cols-[1fr_320px]">
+      <div class="space-y-3">
+        <p>{t.how1}</p>
+        <p>{t.how2}</p>
+        <p>{t.how3}</p>
+      </div>
+      <FlockDemo />
+    </div>
+    <div class="grid gap-6 sm:grid-cols-2">
+      <div class="space-y-1">
+        <ForceChart title={t.chartDog} f={dogPush} xMax={150} yMin={0.1} yMax={100000} log ticks={[0.1, 1, 10, 100, 1000, 10000, 100000]}
+          xLabel={t.distCentres} color="#b3412f" refs={[{ y: sheep.modulusSaturation, label: t.maxSpeed }]} format={t.tipDog} />
+        <p class="text-sm">{t.chartDogNote}</p>
+      </div>
+      <div class="space-y-1">
+        <ForceChart title={t.chartFlock} f={flock} xMax={40} yMin={-30} yMax={30} ticks={[-30, -20, -10, 0, 10, 20, 30]}
+          xLabel={t.distGap} color="#2e6e36" format={t.tipFlock} />
+        <p class="text-sm">{t.chartFlockNote}</p>
+      </div>
+    </div>
+  </section>
 
-  <h2 class="text-xl font-black text-grass">I video</h2>
-  <figure class="space-y-1">
-    <!-- served by this site: nothing is loaded before the click on play; no speech, so no captions -->
-    <!-- svelte-ignore a11y_media_has_caption -->
-    <video class="aspect-[4/3] w-full rounded-lg bg-black" controls preload="none" playsinline
-      poster="./classic/site/presentazione.jpg" src="./classic/site/presentazione.mp4"></video>
-    <figcaption class="text-sm">La presentazione del 2010: una partita nel simulatore dell'iPhone.</figcaption>
-  </figure>
-  <div class="grid gap-4 sm:grid-cols-2">
-    {#each videos as v (v.id)}
-      <figure class="space-y-1">
-        {#if playing === v.id}
-          <div class="aspect-video w-full overflow-hidden rounded-lg bg-black">
-            <iframe class="h-full w-full" src="https://www.youtube-nocookie.com/embed/{v.id}?autoplay=1" title={v.title}
-              allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-          </div>
-        {:else}
-          <button class="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg bg-ink text-white" onclick={() => (playing = v.id)}>
-            <span class="text-5xl">▶</span>
-            <span>{v.title}</span>
-            <span class="px-2 text-xs opacity-70">Il video viene caricato da YouTube solo dopo il clic.</span>
-          </button>
-        {/if}
-        <figcaption class="text-sm">
-          <a class="text-grass underline" href="https://www.youtube.com/watch?v={v.id}" target="_blank" rel="noopener noreferrer">Apri su YouTube</a>
-        </figcaption>
-      </figure>
-    {/each}
-  </div>
+  <section class="space-y-3">
+    <h2 class="text-2xl font-black text-grass">{t.videosTitle}</h2>
+    <figure class="space-y-1">
+      <!-- served by this site: nothing is loaded before the click on play; no speech, so no captions -->
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video class="aspect-[4/3] w-full rounded-lg bg-black" controls preload="none" playsinline
+        poster="./classic/site/presentazione.jpg" src="./classic/site/presentazione.mp4"></video>
+      <figcaption class="text-sm">{t.presentation}</figcaption>
+    </figure>
+    <div class="grid gap-4 sm:grid-cols-2">
+      {#each videos as v (v.id)}
+        <figure class="space-y-1">
+          {#if playing === v.id}
+            <div class="aspect-video w-full overflow-hidden rounded-lg bg-black">
+              <iframe class="h-full w-full" src="https://www.youtube-nocookie.com/embed/{v.id}?autoplay=1" title={v.title}
+                allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            </div>
+          {:else}
+            <button class="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg bg-ink text-white" onclick={() => (playing = v.id)}>
+              <span class="text-5xl">▶</span>
+              <span>{v.title}</span>
+              <span class="px-2 text-xs opacity-70">{t.ytLoad}</span>
+            </button>
+          {/if}
+          <figcaption class="text-sm">
+            <a class="text-grass underline" href="https://www.youtube.com/watch?v={v.id}" target="_blank" rel="noopener noreferrer">{t.ytOpen}</a>
+          </figcaption>
+        </figure>
+      {/each}
+    </div>
+    <h3 class="pt-2 text-lg font-black text-grass">{t.pressTitle}</h3>
+    <p><a class="font-bold text-grass underline" href="https://www.iphoneitalia.com/?p=121025" target="_blank" rel="noopener noreferrer">{t.review}</a> (2010)</p>
+  </section>
 
-  <h2 class="text-xl font-black text-grass">Crediti (2010)</h2>
-  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-    <dt class="font-bold">Sviluppo</dt><dd>Fabrizio Ferrari, Giuseppe Neri</dd>
-    <dt class="font-bold">Grafica</dt>
-    <dd>Gianluca Guarini, Tiziana Pinciroli, licenza
-      <a class="text-grass underline" href="https://creativecommons.org/licenses/by-sa/4.0/deed.it" target="_blank" rel="noopener noreferrer">Creative Commons BY-SA 4.0</a></dd>
-    <dt class="font-bold">Suoni</dt>
-    <dd>da <a class="text-grass underline" href="https://freesound.org/people/dobroide/" target="_blank" rel="noopener noreferrer">freesound.org</a>,
-      licenza <a class="text-grass underline" href="https://creativecommons.org/licenses/sampling+/1.0/" target="_blank" rel="noopener noreferrer">Creative Commons Sampling Plus 1.0</a></dd>
-  </dl>
-</section>
+  <section class="space-y-3">
+    <h2 class="text-2xl font-black text-grass">{t.linksTitle}</h2>
+    <ul class="grid gap-2 sm:grid-cols-2">
+      {#each t.links as [page, title, note] (page)}
+        <li>
+          <a href="#{page}" class="block h-full rounded-lg border-2 border-grass/30 p-3 hover:border-grass" onclick={(e) => { e.preventDefault(); go(page); }}>
+            <div class="font-bold text-grass">{title}</div><div class="text-sm">{note}</div>
+          </a>
+        </li>
+      {/each}
+      <li>
+        <a href={SOURCES} target="_blank" rel="noopener noreferrer" class="block h-full rounded-lg border-2 border-grass/30 p-3 hover:border-grass">
+          <div class="font-bold text-grass">{t.sources}</div><div class="text-sm">{t.sourcesNote}</div>
+        </a>
+      </li>
+    </ul>
+  </section>
+
+  <section class="space-y-3">
+    <h2 class="text-2xl font-black text-grass">{t.creditsTitle}</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dt class="font-bold">{t.dev}</dt><dd>Fabrizio Ferrari, Giuseppe Neri</dd>
+      <dt class="font-bold">{t.graphics}</dt>
+      <dd>Gianluca Guarini, Tiziana Pinciroli, {t.licence}
+        <a class="text-grass underline" href={ccBySa} target="_blank" rel="noopener noreferrer">Creative Commons BY-SA 4.0</a></dd>
+      <dt class="font-bold">{t.sounds}</dt>
+      <dd>{t.from} <a class="text-grass underline" href="https://freesound.org/people/dobroide/" target="_blank" rel="noopener noreferrer">freesound.org</a> (dobroide),
+        {t.licence} <a class="text-grass underline" href="https://creativecommons.org/licenses/sampling+/1.0/" target="_blank" rel="noopener noreferrer">Creative Commons Sampling Plus 1.0</a></dd>
+    </dl>
+  </section>
+</div>
