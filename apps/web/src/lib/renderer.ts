@@ -66,7 +66,7 @@ export class Renderer {
     const c = this.ctx;
     c.save();
     c.fillStyle = "rgb(46,110,54)";
-    c.fillRect(0, 0, DISPLAY.width, DISPLAY.height);
+    c.fillRect(-2, -2, DISPLAY.width + 4, DISPLAY.height + 4); // the canvas overscans the screen (Game.svelte)
 
     this.drawLevelImage(w, w.level.images.background);
     c.save();

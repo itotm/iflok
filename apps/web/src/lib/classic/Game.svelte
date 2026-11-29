@@ -47,13 +47,20 @@
 
   const later = (ms: number, f: () => void) => timers.push(setTimeout(f, ms));
 
+  // The canvas reaches one point beyond the screen on every side (the stage
+  // clips it): scaled by a fractional factor, a canvas of exactly 320×480 gets
+  // edges blended with transparency, and a thin line of what is under it shows.
+  const OVERSCAN = 1;
+
   function resize() {
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(DISPLAY.width * scale * dpr);
-    canvas.height = Math.round(DISPLAY.height * scale * dpr);
+    canvas.width = Math.round((DISPLAY.width + 2 * OVERSCAN) * scale * dpr);
+    canvas.height = Math.round((DISPLAY.height + 2 * OVERSCAN) * scale * dpr);
+    const kx = canvas.width / (DISPLAY.width + 2 * OVERSCAN);
+    const ky = canvas.height / (DISPLAY.height + 2 * OVERSCAN);
     const ctx = canvas.getContext("2d")!;
-    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.setTransform(kx, 0, 0, ky, OVERSCAN * kx, OVERSCAN * ky);
     ctx.imageSmoothingQuality = "high";
     if (renderer && world) renderer.draw(world);
   }
@@ -224,7 +231,10 @@
 
   function toPoint(e: PointerEvent): Point {
     const r = canvas.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * DISPLAY.width, y: ((e.clientY - r.top) / r.height) * DISPLAY.height };
+    return {
+      x: ((e.clientX - r.left) / r.width) * (DISPLAY.width + 2 * OVERSCAN) - OVERSCAN,
+      y: ((e.clientY - r.top) / r.height) * (DISPLAY.height + 2 * OVERSCAN) - OVERSCAN,
+    };
   }
 
   // touchesBegan / touchesMoved / touchesEnded; with tilt the screen is not used
@@ -284,8 +294,11 @@
 
 <svelte:window onkeydown={keydown} onkeyup={(e) => keys.delete(e.key)} onblur={() => keys.clear()} />
 
-<div class="absolute inset-0 transition-opacity duration-200 {leaving ? 'opacity-0' : ''}">
-  <canvas bind:this={canvas} class="absolute inset-0 block h-[480px] w-[320px] touch-none"
+<!-- opaque like glView (cleared to the green of the field): what is under the game never shows
+     through, not even in a column left uncovered when the scaled canvas is rasterized -->
+<div class="absolute inset-0 bg-[rgb(46,110,54)] transition-opacity duration-200 {leaving ? 'opacity-0' : ''}">
+  <canvas bind:this={canvas} class="absolute block touch-none"
+    style="left: {-OVERSCAN}px; top: {-OVERSCAN}px; width: {DISPLAY.width + 2 * OVERSCAN}px; height: {DISPLAY.height + 2 * OVERSCAN}px"
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}></canvas>
 
   {#if control === "dpad"}
