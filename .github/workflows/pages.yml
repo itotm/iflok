@@ -26,13 +26,13 @@ jobs:
       # graphics and sounds are in Git LFS: kept in the cache of the workflow,
       # so that every run does not download them again from the LFS quota
       - run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-objects') }}
           restore-keys: lfs-
       - run: git lfs pull
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
