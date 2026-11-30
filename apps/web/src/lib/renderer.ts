@@ -5,9 +5,11 @@
 // Coordinates are the 320×480 points of the iPhone; the canvas is scaled.
 
 import { DISPLAY, isIntersectionSS, type Actor, type Point, type World } from "@iflok/engine";
+import type { Scenery } from "./scenery.ts";
 
 /** an image of the 2010 game, by its original name (sheep_body.png → the Retina WebP) */
-export const imageUrl = (name: string): string => `./classic/img/${name.replace(/\.png$/, "")}.webp`;
+export const imageUrl = (name: string): string =>
+  name.includes("/") ? `./${name.replace(/\.png$/, "")}.webp` : `./classic/img/${name.replace(/\.png$/, "")}.webp`; // decor/… : the decorations of the editor
 
 /** the images of the game: only the Retina (@2x) versions are published, 2 pixels per point */
 export class Images {
@@ -39,6 +41,7 @@ export function levelImages(w: World): string[] {
   for (const a of [...w.sheep, ...w.dogs]) names.push(...Object.values(a.images));
   for (const s of w.level.statics) names.push(...w.catalog.animations[s.animation].frames);
   for (const b of w.bonuses) names.push(...w.catalog.animations[b.animation].frames);
+  for (const d of w.level.decorations ?? []) names.push(w.catalog.decorations?.[d.type]?.image ?? "");
   return names.filter(Boolean);
 }
 
@@ -51,9 +54,13 @@ export class Renderer {
   /** rotation of the dashed pen ring, one degree per frame as in the original */
   private ringRotation = 0;
 
-  constructor(ctx: CanvasRenderingContext2D, images: Images) {
+  /** the scenery of a level of format 2, drawn once (scenery.ts): it takes the place of the level images */
+  private scenery: Scenery | null;
+
+  constructor(ctx: CanvasRenderingContext2D, images: Images, scenery: Scenery | null = null) {
     this.ctx = ctx;
     this.images = images;
+    this.scenery = scenery;
   }
 
   /** advances the animations by one simulation step */
@@ -68,7 +75,7 @@ export class Renderer {
     c.fillStyle = "rgb(46,110,54)";
     c.fillRect(-2, -2, DISPLAY.width + 4, DISPLAY.height + 4); // the canvas overscans the screen (Game.svelte)
 
-    this.drawLevelImage(w, w.level.images.background);
+    this.drawLevelImage(w, w.level.images.background, this.scenery?.below);
     c.save();
     c.translate(w.offset.x, w.offset.y);
     this.drawStatics(w, 0);
@@ -76,7 +83,7 @@ export class Renderer {
     this.drawActors(w, false);
     this.drawStatics(w, 1);
     c.restore();
-    this.drawLevelImage(w, w.level.images.top);
+    this.drawLevelImage(w, w.level.images.top, this.scenery?.above);
     c.save();
     c.translate(w.offset.x, w.offset.y);
     this.drawActors(w, true);
@@ -96,10 +103,10 @@ export class Renderer {
   }
 
   /** a level image (power-of-two texture, the level in its top-left corner) seen through the camera */
-  private drawLevelImage(w: World, name: string): void {
-    const img = name ? this.images.get(name) : null;
+  private drawLevelImage(w: World, name: string, drawn?: HTMLCanvasElement): void {
+    const img = this.scenery ? drawn : this.images.get(name);
     if (!img) return;
-    const k = this.images.scale;
+    const k = this.scenery ? this.scenery.scale : this.images.scale;
     this.ctx.drawImage(img, -w.offset.x * k, -w.offset.y * k, DISPLAY.width * k, DISPLAY.height * k, 0, 0, DISPLAY.width, DISPLAY.height);
   }
 

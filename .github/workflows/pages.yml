@@ -1,5 +1,6 @@
 # Checks on pushes to main and on pull requests; pushes to main also publish
-# the site to GitHub Pages (only once the repository is public).
+# the site to GitHub Pages (only while the repository is public), at the
+# custom domain set in the settings of the repository.
 name: Site
 
 on:
@@ -22,8 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # graphics and sounds are in Git LFS: kept in the cache of the workflow,
+      # so that every run does not download them again from the LFS quota
+      - run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
+      - uses: actions/cache@v4
         with:
-          lfs: true # graphics and sounds
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-objects') }}
+          restore-keys: lfs-
+      - run: git lfs pull
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:

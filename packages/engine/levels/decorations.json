@@ -1,0 +1,723 @@
+{
+ "rock-1": {
+  "name": {
+   "it": "Masso",
+   "en": "Rock"
+  },
+  "group": "rock",
+  "image": "decor/rock-1.png",
+  "size": {
+   "x": 48,
+   "y": 47
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 20
+   }
+  ]
+ },
+ "rock-2": {
+  "name": {
+   "it": "Masso grande",
+   "en": "Large rock"
+  },
+  "group": "rock",
+  "image": "decor/rock-2.png",
+  "size": {
+   "x": 63,
+   "y": 66
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 26
+   }
+  ]
+ },
+ "rock-3": {
+  "name": {
+   "it": "Masso e sasso",
+   "en": "Rock and stone"
+  },
+  "group": "rock",
+  "image": "decor/rock-3.png",
+  "size": {
+   "x": 83,
+   "y": 93
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 33
+   }
+  ]
+ },
+ "rocks-2a": {
+  "name": {
+   "it": "Due massi",
+   "en": "Two rocks"
+  },
+  "group": "rock",
+  "image": "decor/rocks-2a.png",
+  "size": {
+   "x": 60.5,
+   "y": 73
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 24
+   }
+  ]
+ },
+ "rocks-2b": {
+  "name": {
+   "it": "Due massi distesi",
+   "en": "Two rocks, lying"
+  },
+  "group": "rock",
+  "image": "decor/rocks-2b.png",
+  "size": {
+   "x": 72.5,
+   "y": 59
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 24
+   }
+  ]
+ },
+ "rocks-2c": {
+  "name": {
+   "it": "Due sassi",
+   "en": "Two stones"
+  },
+  "group": "rock",
+  "image": "decor/rocks-2c.png",
+  "size": {
+   "x": 101.5,
+   "y": 64.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 86,
+    "h": 39
+   }
+  ]
+ },
+ "rocks-3": {
+  "name": {
+   "it": "Tre massi",
+   "en": "Three rocks"
+  },
+  "group": "rock",
+  "image": "decor/rocks-3.png",
+  "size": {
+   "x": 104.5,
+   "y": 95.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 40
+   }
+  ]
+ },
+ "rocks-4": {
+  "name": {
+   "it": "Mucchio di sassi",
+   "en": "Heap of stones"
+  },
+  "group": "rock",
+  "image": "decor/rocks-4.png",
+  "size": {
+   "x": 69.5,
+   "y": 68
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 29
+   }
+  ]
+ },
+ "rocks-5": {
+  "name": {
+   "it": "Sassi",
+   "en": "Stones"
+  },
+  "group": "rock",
+  "image": "decor/rocks-5.png",
+  "size": {
+   "x": 75.5,
+   "y": 97
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 60,
+    "h": 82
+   }
+  ]
+ },
+ "rocks-6": {
+  "name": {
+   "it": "Gruppo di massi",
+   "en": "Group of rocks"
+  },
+  "group": "rock",
+  "image": "decor/rocks-6.png",
+  "size": {
+   "x": 117.5,
+   "y": 152
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 100,
+    "h": 129
+   }
+  ]
+ },
+ "rocks-7": {
+  "name": {
+   "it": "Grande gruppo di massi",
+   "en": "Large group of rocks"
+  },
+  "group": "rock",
+  "image": "decor/rocks-7.png",
+  "size": {
+   "x": 103.5,
+   "y": 119
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 88,
+    "h": 101
+   }
+  ]
+ },
+ "rocks-row": {
+  "name": {
+   "it": "Fila di sassi",
+   "en": "Row of stones"
+  },
+  "group": "rock",
+  "image": "decor/rocks-row.png",
+  "size": {
+   "x": 210,
+   "y": 93.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 193,
+    "h": 47
+   }
+  ]
+ },
+ "tree-1": {
+  "name": {
+   "it": "Albero",
+   "en": "Tree"
+  },
+  "group": "tree",
+  "image": "decor/tree-1.png",
+  "size": {
+   "x": 133,
+   "y": 129.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "tree-2": {
+  "name": {
+   "it": "Albero grande",
+   "en": "Large tree"
+  },
+  "group": "tree",
+  "image": "decor/tree-2.png",
+  "size": {
+   "x": 169,
+   "y": 165.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "tree-3": {
+  "name": {
+   "it": "Albero tondo",
+   "en": "Round tree"
+  },
+  "group": "tree",
+  "image": "decor/tree-3.png",
+  "size": {
+   "x": 146.5,
+   "y": 147
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "tree-4": {
+  "name": {
+   "it": "Alberello",
+   "en": "Small tree"
+  },
+  "group": "tree",
+  "image": "decor/tree-4.png",
+  "size": {
+   "x": 132.5,
+   "y": 130.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "trees-2": {
+  "name": {
+   "it": "Due alberi",
+   "en": "Two trees"
+  },
+  "group": "tree",
+  "image": "decor/trees-2.png",
+  "size": {
+   "x": 234.5,
+   "y": 146.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "trees-3": {
+  "name": {
+   "it": "Siepe di tre alberi",
+   "en": "Hedge of three trees"
+  },
+  "group": "tree",
+  "image": "decor/trees-3.png",
+  "size": {
+   "x": 327,
+   "y": 157.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "trees-group": {
+  "name": {
+   "it": "Gruppo di alberi",
+   "en": "Group of trees"
+  },
+  "group": "tree",
+  "image": "decor/trees-group.png",
+  "size": {
+   "x": 238,
+   "y": 220.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "trees-ring": {
+  "name": {
+   "it": "Cerchio di alberi",
+   "en": "Ring of trees"
+  },
+  "group": "tree",
+  "image": "decor/trees-ring.png",
+  "size": {
+   "x": 413,
+   "y": 407.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "wood": {
+  "name": {
+   "it": "Bosco",
+   "en": "Wood"
+  },
+  "group": "tree",
+  "image": "decor/wood.png",
+  "size": {
+   "x": 661,
+   "y": 560.5
+  },
+  "layer": "above",
+  "effects": []
+ },
+ "hay-1": {
+  "name": {
+   "it": "Balla di fieno",
+   "en": "Hay bale"
+  },
+  "group": "hay",
+  "image": "decor/hay-1.png",
+  "size": {
+   "x": 90,
+   "y": 91.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 33
+   },
+   {
+    "kind": "food",
+    "r": 41
+   }
+  ]
+ },
+ "hay-3": {
+  "name": {
+   "it": "Tre balle di fieno",
+   "en": "Three hay bales"
+  },
+  "group": "hay",
+  "image": "decor/hay-3.png",
+  "size": {
+   "x": 174.5,
+   "y": 164
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "rock",
+    "r": 69
+   },
+   {
+    "kind": "food",
+    "r": 85
+   }
+  ]
+ },
+ "trough-1": {
+  "name": {
+   "it": "Abbeveratoio",
+   "en": "Trough"
+  },
+  "group": "trough",
+  "image": "decor/trough-1.png",
+  "size": {
+   "x": 90,
+   "y": 57
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 77,
+    "h": 40
+   }
+  ]
+ },
+ "trough-2": {
+  "name": {
+   "it": "Abbeveratoio lungo",
+   "en": "Long trough"
+  },
+  "group": "trough",
+  "image": "decor/trough-2.png",
+  "size": {
+   "x": 90.5,
+   "y": 57.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "box",
+    "w": 77,
+    "h": 40
+   }
+  ]
+ },
+ "flowers-1": {
+  "name": {
+   "it": "Fiori",
+   "en": "Flowers"
+  },
+  "group": "flowers",
+  "image": "decor/flowers-1.png",
+  "size": {
+   "x": 104.5,
+   "y": 99.5
+  },
+  "layer": "below",
+  "effects": []
+ },
+ "flowers-2": {
+  "name": {
+   "it": "Prato fiorito",
+   "en": "Flower meadow"
+  },
+  "group": "flowers",
+  "image": "decor/flowers-2.png",
+  "size": {
+   "x": 104.5,
+   "y": 107
+  },
+  "layer": "below",
+  "effects": []
+ },
+ "flowers-3": {
+  "name": {
+   "it": "Grande prato fiorito",
+   "en": "Large flower meadow"
+  },
+  "group": "flowers",
+  "image": "decor/flowers-3.png",
+  "size": {
+   "x": 202.5,
+   "y": 211.5
+  },
+  "layer": "below",
+  "effects": []
+ },
+ "flowers-4": {
+  "name": {
+   "it": "Aiuola",
+   "en": "Flower bed"
+  },
+  "group": "flowers",
+  "image": "decor/flowers-4.png",
+  "size": {
+   "x": 187,
+   "y": 142
+  },
+  "layer": "below",
+  "effects": []
+ },
+ "mud-1": {
+  "name": {
+   "it": "Pozza di fango",
+   "en": "Mud puddle"
+  },
+  "group": "mud",
+  "image": "decor/mud-1.png",
+  "size": {
+   "x": 119,
+   "y": 100
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 44,
+    "water": false
+   }
+  ]
+ },
+ "mud-2": {
+  "name": {
+   "it": "Fango",
+   "en": "Mud"
+  },
+  "group": "mud",
+  "image": "decor/mud-2.png",
+  "size": {
+   "x": 123.5,
+   "y": 100
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 45,
+    "water": false
+   }
+  ]
+ },
+ "mud-3": {
+  "name": {
+   "it": "Pantano",
+   "en": "Bog"
+  },
+  "group": "mud",
+  "image": "decor/mud-3.png",
+  "size": {
+   "x": 109.5,
+   "y": 109
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 44,
+    "water": false
+   }
+  ]
+ },
+ "mud-4": {
+  "name": {
+   "it": "Fango lungo",
+   "en": "Long mud"
+  },
+  "group": "mud",
+  "image": "decor/mud-4.png",
+  "size": {
+   "x": 105,
+   "y": 84.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 38,
+    "water": false
+   }
+  ]
+ },
+ "mud-5": {
+  "name": {
+   "it": "Fanghiglia",
+   "en": "Slush"
+  },
+  "group": "mud",
+  "image": "decor/mud-5.png",
+  "size": {
+   "x": 123.5,
+   "y": 107
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 46,
+    "water": false
+   }
+  ]
+ },
+ "pond-lilies": {
+  "name": {
+   "it": "Laghetto con le ninfee",
+   "en": "Pond with water lilies"
+  },
+  "group": "pond",
+  "image": "decor/pond-lilies.png",
+  "size": {
+   "x": 246.5,
+   "y": 269
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 103,
+    "water": true
+   }
+  ]
+ },
+ "pond-1": {
+  "name": {
+   "it": "Stagno",
+   "en": "Pond"
+  },
+  "group": "pond",
+  "image": "decor/pond-1.png",
+  "size": {
+   "x": 276,
+   "y": 202
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 96,
+    "water": true
+   }
+  ]
+ },
+ "pond-2": {
+  "name": {
+   "it": "Stagno con i sassi",
+   "en": "Pond with stones"
+  },
+  "group": "pond",
+  "image": "decor/pond-2.png",
+  "size": {
+   "x": 263.5,
+   "y": 195.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 92,
+    "water": true
+   }
+  ]
+ },
+ "pond-3": {
+  "name": {
+   "it": "Lago",
+   "en": "Lake"
+  },
+  "group": "pond",
+  "image": "decor/pond-3.png",
+  "size": {
+   "x": 349,
+   "y": 257.5
+  },
+  "layer": "below",
+  "effects": [
+   {
+    "kind": "mud",
+    "r": 121,
+    "water": true
+   }
+  ]
+ },
+ "bridge-1": {
+  "name": {
+   "it": "Ponte",
+   "en": "Bridge"
+  },
+  "group": "bridge",
+  "image": "decor/bridge-1.png",
+  "size": {
+   "x": 74,
+   "y": 61.5
+  },
+  "layer": "above",
+  "effects": [
+   {
+    "kind": "bridge",
+    "w": 70,
+    "h": 48
+   }
+  ]
+ },
+ "bridge-2": {
+  "name": {
+   "it": "Ponte storto",
+   "en": "Slanted bridge"
+  },
+  "group": "bridge",
+  "image": "decor/bridge-2.png",
+  "size": {
+   "x": 84,
+   "y": 76.5
+  },
+  "layer": "above",
+  "effects": [
+   {
+    "kind": "bridge",
+    "w": 67,
+    "h": 46
+   }
+  ]
+ }
+}

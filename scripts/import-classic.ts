@@ -139,6 +139,7 @@ for (const r of all("SELECT Level.*, LevelType.* , Level.ID AS LID, Level.Name A
       upper: upper(x), type: num(x.BonusType), showProbability: num(x.ShowProbability), animation: id(x.Animation),
       points: [1, 2, 3, 4, 5].map((i) => ({ x: num(x[`X${i}`]), y: num(x[`Y${i}`]) })),
     })),
+    decorations: [],
   });
 }
 

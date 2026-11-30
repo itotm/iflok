@@ -7,6 +7,7 @@
     "typecheck": "tsc -p packages/engine && tsc -p scripts && pnpm --filter @iflok/web check",
     "test": "node --test packages/engine/test/*.test.ts",
     "import-classic": "node scripts/import-classic.ts",
+    "import-decorations": "node scripts/import-decorations.ts",
     "dev": "pnpm --filter @iflok/web dev",
     "dev:lan": "pnpm --filter @iflok/web dev:lan",
     "build": "pnpm --filter @iflok/web build",

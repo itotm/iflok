@@ -2,22 +2,29 @@
   import Home from "./lib/Home.svelte";
   import ClassicApp from "./lib/classic/ClassicApp.svelte";
   import Placeholder from "./lib/Placeholder.svelte";
+  import EditorApp from "./lib/editor/EditorApp.svelte";
   import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
   import { pwa } from "./lib/pwa.svelte.ts";
 
-  // routes: #home (start page), #classic, #editor, #modern
+  // routes: #home (start page), #classic, #editor (#editor/<level id>), #l/<level> (a level
+  // received with a link or a QR code, handled by the editor page), #modern
   type Page = "home" | "classic" | "editor" | "modern";
   const parse = (h: string): Page => {
     const p = h.replace(/^#/, "");
-    return p === "classic" || p === "editor" || p === "modern" ? p : "home";
+    if (p === "editor" || p.startsWith("editor/") || p.startsWith("l/")) return "editor";
+    return p === "classic" || p === "modern" ? p : "home";
   };
-  let page = $state<Page>(parse(location.hash));
+  let route = $state(location.hash.replace(/^#/, ""));
+  const page = $derived(parse(route));
 
-  function go(p: string) {
-    history.pushState(null, "", "#" + p);
-    page = parse("#" + p);
-    window.scrollTo(0, 0);
+  function go(p: string, replace = false) {
+    if (replace) history.replaceState(null, "", "#" + p);
+    else history.pushState(null, "", "#" + p);
+    const before = page;
+    route = p;
+    if (!replace && parse(p) !== before) window.scrollTo(0, 0);
   }
+  const follow = () => (route = location.hash.replace(/^#/, ""));
 
   const nav: { id: Page; label: TextKey }[] = [
     { id: "home", label: "navHome" },
@@ -28,7 +35,7 @@
   const t = i18n.t;
 </script>
 
-<svelte:window onpopstate={() => (page = parse(location.hash))} onhashchange={() => (page = parse(location.hash))} />
+<svelte:window onpopstate={follow} onhashchange={follow} />
 
 {#if page === "classic"}
   <ClassicApp onLeave={() => go("home")} />
@@ -50,7 +57,7 @@
     {#if page === "home"}
       <Home {go} />
     {:else if page === "editor"}
-      <Placeholder title={t("editorTitle")}>{t("editorText")}</Placeholder>
+      <EditorApp {route} {go} />
     {:else}
       <Placeholder title={t("modernTitle")}>{t("modernText")}</Placeholder>
     {/if}

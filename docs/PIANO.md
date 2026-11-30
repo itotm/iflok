@@ -1,6 +1,6 @@
 # iFlok per il web: piano di sviluppo
 
-Stato: 29 novembre 2026. Le decisioni prese sono nella sezione 8 (numerate **D n** come le domande), le domande ancora aperte nella sezione 9. Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
+Stato: 30 novembre 2026. Le decisioni prese sono nella sezione 8 (numerate **D n** come le domande), le domande ancora aperte nella sezione 9. Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
 
 ## 1. Obiettivo
 
@@ -71,6 +71,13 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - F2: app installabile che funziona senza rete, con l'avviso delle versioni nuove.
 - F3: pagina di presentazione completa, in italiano e inglese, con la demo del gregge.
 
+30/11/2026:
+
+- F4: editor dei livelli, formato v2, file `.iflok`, collegamenti e QR code (sezione 5).
+- Decorazioni a sprite ritagliate dai livelli del 2010 (D32), d-pad e inclinazione nella prova dei livelli (D33), QR animato per passare i livelli dallo schermo del PC alla fotocamera del telefono (4.6).
+- Editor: un'unica tavolozza a sinistra, con i gruppi a fisarmonica e la scheda dell'elemento scelto.
+- F7 anticipata (D34): README in italiano, workflow con la cache di LFS, piano di pubblicazione.
+
 ## 4. Architettura
 
 ### 4.1 Motore (`packages/engine`)
@@ -83,9 +90,12 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 ### 4.2 Formato dei livelli
 
-- JSON con catalogo dei tipi e lista di livelli ("pacchetto"); v1 = classico (già fatto), v2 = moderno.
-- v2: niente immagini disegnate a mano; il livello è composto da terreno (tessere o riempimenti), decorazioni (sprite dal catalogo, con ombra automatica), elementi di gioco (recinti, ostacoli, fango, acqua, ponti, cibo, bonus), animali. Gli ostacoli possono essere legati alle decorazioni (un masso porta con sé il suo cerchio di collisione), così nell'editor si piazza un masso e basta.
-- Validazione con messaggi chiari (in it/en) al caricamento e nell'editor.
+- JSON con catalogo dei tipi e lista di livelli ("pacchetto"); v1 = classico, con il catalogo dentro (`classic.json`); v2 = livelli dell'editor.
+- **v2 (fatto in F4, `userlevel.ts`)**: gli stessi elementi di un livello classico, sullo stesso motore; il catalogo (animali, cane, ostacoli, ruscelli…) è quello del 2010 incluso nel sito, quindi il file contiene solo i livelli. Un livello o tiene le immagini del livello del 2010 da cui è copiato, o non ha immagini e il paesaggio è **disegnato dagli elementi** (`scenery.ts`), nello stile piatto dei livelli del 2010: muri di pietre e staccionate (campo `look` dei segmenti: muro, staccionata, invisibile), massi e alberi (`look` dei cerchi: masso, albero con la chioma sopra gli animali, invisibile), stagni (fango "sott'acqua") e ruscelli con le frecce della corrente, fango, fieno, ponti (varchi e parapetti uniti alle estremità diventano un ponte di legno). Due strati come nel 2010: sotto e sopra gli animali.
+- **Decorazioni** (fatte, D32): 40 sprite ritagliati dalle immagini dei livelli del 2010 da `scripts/import-decorations.ts` (massi, alberi, boschetti, fieno, abbeveratoi, fiori, fango, stagni, ponti), in `apps/web/public/decor/` con il catalogo `levels/decorations.json`, incluso nel sito come il resto. Nel livello ogni decorazione è tipo, posizione, rotazione, scala e "solida" sì/no; il tipo dice lo strato (sotto o sopra gli animali) e gli effetti, che al momento di giocare (e dei controlli) diventano elementi invisibili del motore (`expandDecorations`): un masso o un abbeveratoio un ostacolo, il fieno un ostacolo più il cibo, il fango e lo stagno il fango (con l'acqua), un ponte due varchi e due parapetti. Alberi e fiori sono solo disegno. Una decorazione "non solida" resta solo disegno. Sulle immagini del 2010 il terreno diventa trasparente e le ombre nero semitrasparente, così una decorazione fa ombra su quello che ha sotto.
+- Da fare in F5: decorazioni dalla grafica mai usata (`import-modern`), terreni, regole moderne (correzioni della sezione 10) attivate da un campo del livello.
+- Validazione (`validateLevel`) con errori e avvisi in it/en: manca il cane, il recinto o le pecore; animale fuori dal campo, sul bordo o dentro un ostacolo; pecora già nel recinto; recinto piccolo per il gregge; pecora che non può arrivare al recinto o cane chiuso fuori (griglia di 8 punti sul terreno, flood fill dai recinti); osso senza 5 punti, dentro il recinto o irraggiungibile; segmenti di lunghezza zero; elementi sul ponte senza varchi; tempi dell'oro in ordine strano; troppi animali. Con errori il livello non si prova. I 40 livelli del 2010 passano senza errori; i controlli ritrovano da soli i difetti C3 e C4.
+- Tutto quello che arriva da un file o da un collegamento passa da `sanitizeLevel`: solo campi noti, numeri finiti entro limiti, tipi presenti nel catalogo, immagini solo tra quelle dei livelli del 2010, dimensioni da 320×480 a 2048×2048, al massimo 1000 elementi per tipo.
 - I livelli classici si aprono nell'editor come base: si modifica sempre una copia, la campagna del 2010 non si può alterare.
 
 ### 4.3 Sito (`apps/web`)
@@ -107,14 +117,16 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 ### 4.5 Grafica e suoni
 
 - `import-classic` (fatto) per il 2010: immagini dei livelli ritagliate (erano texture quadrate a potenza di 2, con spazio vuoto) e convertite in WebP, solo nella versione Retina (WebP c'è su tutti i browser di oggi, Safari compreso, quindi niente PNG di riserva); 5,6 MB in tutto. Un atlante degli sprite non serve: sono pochi e piccoli.
+- `import-decorations` (fatto): le decorazioni dell'editor ritagliate dai livelli del 2010 (4.2), in WebP.
 - `import-modern` (da fare): prende i componenti da `grafica/` dell'archivio, li ritaglia e scala (1x/2x), genera il catalogo v2.
 - Suoni in MP3 (compatibili ovunque); per il moderno eventualmente Opus con MP3 di riserva.
 - Grafica nuova per il moderno: prevista, si deciderà più avanti cosa e chi.
 
 ### 4.6 Condivisione senza server
 
-- **File archivio** `.iflok`: uno ZIP con `pack.json` (uno o più livelli) e, in futuro, anteprime ed eventuali immagini. Si scarica dall'editor o dal gioco e si ricarica con "Apri file" o trascinandolo sulla pagina. Sul telefono anche con la condivisione nativa (Web Share API con file), che lo passa all'app scelta dall'utente.
-- **QR code** quando il livello compresso ci sta: un QR letto da uno schermo è affidabile fino a circa 1-1,5 KB di dati binari; un livello piccolo v2 ci sta, uno grande no. Si mostra il QR solo se il livello ci sta, altrimenti solo il file. Più avanti, se serve: QR animato (sequenza di codici, come fanno alcune app di trasferimento offline).
+- **File archivio** `.iflok` (fatto, `archive.ts`): uno ZIP con `pack.json` (formato v2, uno o più livelli) e, in futuro, anteprime ed eventuali immagini. ZIP scritto e letto da noi con il deflate della piattaforma (`CompressionStream`), con controllo del CRC e limite di 16 MB. Si scarica da "I miei livelli" o dall'editor e si ricarica con "Apri file…" o trascinandolo sulla pagina; si aprono anche un JSON con un livello o un pacchetto, compreso `classic.json`. Dove il browser lo permette c'è anche "Invia il file…" (Web Share API con file).
+- **Collegamento e QR code** (fatti): il livello in forma compatta (ogni elemento è un array di valori, senza i valori predefiniti, numeri al decimo), compresso e in base64url dopo `#l/`. Aprendo il collegamento il livello entra in "I miei livelli" (una volta sola: se arriva di nuovo si riapre quello). Un livello nuovo con 5 pecore sono circa 130 caratteri; dei 40 livelli del 2010 sono sotto i 1400 caratteri 35 (il più grande, il 39, ne fa 2400). Il QR si mostra fino a 1400 caratteri (correzione L, versione fino a circa 27), altrimenti solo il file; il QR del livello 12 (507 caratteri, versione 15) è stato riletto con jsQR. Finché il sito è solo in locale il collegamento funziona sui dispositivi che raggiungono quell'indirizzo.
+- **QR animato** (fatto, `qrframes.ts`): per un livello troppo grande per un QR, o per più livelli insieme ("Condividi tutti"), lo schermo mostra in ciclo una sequenza di QR e il telefono la legge con "Ricevi con la fotocamera" in "I miei livelli". Pensato per disegnare sul PC e passare i livelli al telefono senza file né rete. Ogni QR è testo nell'insieme alfanumerico dei QR (5,5 bit per carattere invece di 8): `IF2/<sessione>/<crc>/<indice>/<totale>/<dati in base45>`, 220 byte di dati per QR (versione 10 circa, si legge bene anche da lontano). I dati sono quelli del collegamento (forma compatta, compressa) con il CRC-32 del tutto; i QR si leggono in qualunque ordine e per quanti giri servono, con i quadratini che mostrano quali mancano. Velocità da 2 a 8 QR al secondo (4 di serie), pausa. Lettura con `BarcodeDetector` dove c'è, altrimenti `jsQR` (Apache 2.0). Lo stesso lettore riconosce anche il QR di un collegamento. Provato in Chromium con una fotocamera finta che riprende lo schermo: il livello 39 (9 QR) arriva in circa 3 secondi, un collegamento in 2,5.
 - Record e replay: si esportano e si importano come file, insieme al livello; chi li apre vede il fantasma.
 - Nessuna galleria online.
 
@@ -212,14 +224,20 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - [x] collegamenti a gioco, editor, moderno e sorgenti (GitHub)
 - [x] tutta la pagina in italiano e inglese
 
-### F4. Editor dei livelli (PC e tablet)
-- canvas con zoom e spostamento (anche con due dita sul tablet), griglia e aggancio, annulla/ripeti
-- strumenti: recinto, ostacolo (spezzata) e cerchio, fango (anche "sott'acqua"), ruscello con direzione e forza, ponte, cibo, bonus (5 punti), animali (tipo per tipo), cane, decorazioni (v2) o immagine di sfondo (v1)
-- dimensioni del livello, tempo dell'oro misurato giocando, prova immediata con lo stesso motore, anche per difficoltà
-- controlli di validità (recinto raggiungibile, animali dentro il campo, almeno un cane…)
-- livelli classici come base (sempre in copia)
-- salvataggio nel browser, file `.iflok`, QR se il livello ci sta
-- sul telefono niente editor: si gioca e si condivide
+### F4. Editor dei livelli (fatto)
+- [x] "I miei livelli" (`#editor`): elenco con anteprima, nuovo livello, copia di uno dei 40 livelli del 2010, apri file (anche trascinandolo), scarica tutti; per ogni livello gioca, modifica, condividi, duplica, elimina. Salvati in IndexedDB, nel browser (se non c'è, per esempio in certe finestre private, restano in memoria e la pagina lo dice)
+- [x] editor (`#editor/<id>`, file in `apps/web/src/lib/editor/`): canvas con zoom (rotella, pulsanti, "Adatta") e spostamento (spazio o tasto centrale + trascina; due dita sul tablet: zoom e spostamento insieme), griglia di 5/10/20/40 punti o nessuna, aggancio alla griglia e alle estremità dei segmenti, annulla/ripeti (200 passi), copia/incolla/duplica, frecce per spostare di 1 o 10 punti, selezione con riquadro e con Maiusc. Le estremità in comune restano unite quando si sposta un pezzo di muro o di ponte. Ogni modifica si salva da sola
+- [x] tavolozza a sinistra, come nei programmi di disegno: "Seleziona" in cima, poi i gruppi a fisarmonica (uno aperto alla volta) con le miniature disegnate dallo stesso codice del livello: cane e animali, recinto e bonus, muri e staccionate, massi, alberi, acqua e ponti, fango, fieno e abbeveratoi, fiori e mulino. In ogni gruppo prima gli elementi disegnati dal gioco a qualunque grandezza, poi i disegni dei livelli del 2010. In fondo la scheda dell'elemento scelto: miniatura, nome, tasto, come si mette, cosa fa nel gioco, strato, opzioni (forza della corrente, larghezza del ponte). Scegliere con il tasto apre il gruppo giusto
+- [x] strumenti, ognuno con la sua lettera: seleziona, recinto (con "staccionata intorno" con l'apertura verso nord/est/sud/ovest), muro, staccionata, masso, albero, stagno, fango, ruscello (nel verso del disegno; corrente lenta/media/forte, inverti il verso), ponte (trascinando da una riva all'altra: due varchi e due parapetti sul livello superiore), varco, fieno, osso (5 punti), animali (pecora, pecora nera, agnello, montone, mucca: i tipi che hanno i parametri), cane, mulino (decorazione animata, strato sotto/in mezzo/sopra). Per ogni elemento: posizione e raggio, aspetto, "sul ponte", acqua sì/no
+- [x] livello: nome, dimensioni (da 320×480 a 2048×2048), sfondo disegnato dagli elementi o immagine di un livello del 2010, musica, tempi dell'oro per difficoltà; il riquadro tratteggiato mostra lo schermo all'inizio della partita (centrato sul cane). Vista con o senza elementi di gioco e strato superiore
+- [x] controlli di validità (4.2) aggiornati a ogni modifica, raggruppati per tipo; un clic seleziona gli elementi interessati e li centra
+- [x] "Prova": il livello con lo stesso motore e lo stesso disegno del gioco, sullo schermo 320×480 del 2010, a scelta facile/normale/difficile; a fine partita il tempo fatto diventa con un clic il tempo dell'oro di quella difficoltà. Comandi: tocco/mouse e tastiera (frecce, WASD, P/Esc)
+- [x] condivisione: file `.iflok`, collegamento e QR code, QR animato per i livelli grandi e per "Condividi tutti", "Ricevi con la fotocamera" (4.6)
+- [x] decorazioni (D32): nei gruppi della tavolozza (E sceglie l'ultima usata), rotazione (anche ⟲/⟳ di 15°), scala, "solida"; si selezionano cliccando sul disegno
+- [x] prova con tocco/mouse, d-pad o inclinazione (D33), scelta ricordata
+- [x] sul telefono (schermo sotto i 768×500 punti) niente editor: l'elenco permette di giocare, aprire i file e i collegamenti ricevuti e condividere
+- [x] test del motore: livello nuovo valido e giocabile, i 40 classici senza errori, i controlli, la pulizia dei dati non fidati, forma compatta e collegamenti di andata e ritorno sui 40 livelli, file `.iflok` (anche rovinati); prove nel browser (Chromium) di disegno, annulla/ripeti, incolla, aggancio, prova con tempo dell'oro, QR riletto, QR animato letto da una fotocamera finta, d-pad, collegamento ricevuto due volte, file aperto in un altro browser, file rovinato, tablet con pizzico a due dita
+- da provare sui dispositivi veri: iPad (tocco, due dita, file e condivisione), QR e QR animato letti dalla fotocamera di un telefono (su iPhone e iPad con jsQR, senza `BarcodeDetector`), inclinazione
 
 ### F5. iFlok moderno
 - livelli composti da componenti (formato v2), ombre automatiche, livelli grandi con zoom (anche con due dita) e mappa
@@ -237,10 +255,14 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - solo sui livelli nuovi, in due modalità: *cooperativa* (un recinto, un gregge, i cani insieme) e *sfida* (un recinto per giocatore: vince chi porta tutte le pecore nel suo, o chi ne ha di più allo scadere del tempo; si possono far uscire le pecore dal recinto dell'avversario e portarle nel proprio; a pari numero è pareggio)
 - prove con PC Linux (con webcam), telefoni Android e iPad nuovo; l'iPad mini vecchio per ora no
 
-### F7. Pubblicazione
-- repo pubblico, README in inglese e italiano, crediti e licenze di grafica e suoni
-- fino ad allora solo in locale; poi GitHub Pages come paintarena (workflow già pronto, pubblica solo quando il repo è pubblico), con il dominio `iflok.itotm.org` gestito su Cloudflare; HTTPS, necessario per PWA e fotocamera
-- statistiche di visita dal pannello di Cloudflare: record `iflok.itotm.org` prima "solo DNS" finché GitHub emette il certificato HTTPS, poi "proxied" con SSL "Full"; nessuno script nella pagina
+### F7. Pubblicazione (anticipata, D34)
+- [x] README in inglese e in italiano (`README.it.md`), crediti e licenze di grafica e suoni
+- [x] controllo che nel repo e nella sua storia non ci siano riferimenti locali (nomi di macchine, percorsi, indirizzi, email: i commit usano l'indirizzo noreply di GitHub)
+- [x] workflow: grafica e suoni di LFS nella cache delle Actions, per non consumare la banda di LFS a ogni push
+- [ ] repo pubblico (lo rende pubblico il proprietario)
+- [ ] GitHub Pages con "GitHub Actions" come sorgente e dominio `iflok.itotm.org` (come paintarena); su Cloudflare un record CNAME `iflok` → `itotm.github.io` **solo DNS**, senza proxy; quando GitHub ha emesso il certificato, "Enforce HTTPS". HTTPS serve per PWA e fotocamera
+- [ ] prova del sito pubblicato: installazione, offline, editor, collegamenti e QR (che ora funzionano tra dispositivi qualunque)
+- statistiche: nessuno script nella pagina; il numero di richieste si vede dal pannello DNS di Cloudflare
 
 ## 6. Rischi
 
@@ -256,9 +278,10 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 
 1. F1 e F2 (fatti): il gioco 2010 completo e installabile è la prima cosa da far provare.
 2. F3 (presentazione, fatta).
-3. F4 e F5, che condividono il formato v2.
-4. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
-5. F7, pubblicazione.
+3. F4 (editor, fatto).
+4. F7, pubblicazione (anticipata, D34).
+5. F5, che estende il formato v2.
+6. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
 
 ## 8. Decisioni prese (29/11/2026)
 
@@ -282,7 +305,7 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 16 | Telefoni, tablet e PC, anche in orizzontale. Multigiocatore con un dispositivo a testa in rete locale, abbinamento con QR, uno ospita (sezione 4.7). |
 | 17 | Mai niente online: niente classifiche né server. |
 | 18 | Editor solo su PC e tablet. |
-| 19 | Sito su GitHub Pages con dominio su Cloudflare; statistiche dal pannello di Cloudflare con il record "proxied", senza script nella pagina. |
+| 19 | Sito su GitHub Pages con dominio su Cloudflare, record "solo DNS" senza proxy (D34); nessuno script di statistiche nella pagina. |
 | 20 | Nome "iFlok" e repo `iflok`. |
 | 21 | Grafica e suoni nel repo con Git LFS. |
 | 22 | Multigiocatore solo sui livelli nuovi, cooperativo e sfida; nella sfida un recinto per giocatore, vince chi porta tutte le pecore nel suo o ne ha di più allo scadere del tempo. |
@@ -294,10 +317,13 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 30 | Sfida, parità allo scadere: pareggio. |
 | 31 | Multigiocatore: stesso sistema di controllo per tutti (tocco, d-pad o inclinazione), per avere parità di condizioni; lo sceglie chi crea la partita, cioè chi mostra per primo il QR. Il multigiocatore si fa dopo tutte le altre fasi. |
 | 25 | Il moderno corregge tutti i difetti della sezione 10. |
+| 32 | Decorazioni a sprite subito, per usarle nell'editor: ritagliate dai livelli del 2010 (`import-decorations`, 4.2). Quelle dalla grafica mai usata restano per F5. |
+| 33 | D-pad e inclinazione anche nella prova dei livelli dell'editor, subito. |
+| 34 | F7 anticipata, prima di F5: repo pubblico e GitHub Pages subito. Niente proxy di Cloudflare: il numero di richieste si vede lo stesso. |
 
 ## 9. Domande aperte
 
-Nessuna al momento.
+Nessuna per ora.
 
 ## 10. Difetti del gioco del 2010
 

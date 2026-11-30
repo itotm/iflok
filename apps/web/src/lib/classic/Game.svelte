@@ -4,9 +4,10 @@
   // success, fail and "all levels unlocked" screens with their animations.
   import { onMount, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { World, DISPLAY, STEPS_PER_SECOND, medalFor, type ControlType, type Difficulty, type LevelPack, type Point, type Input } from "@iflok/engine";
+  import { World, DISPLAY, medalFor, type ControlType, type Difficulty, type LevelPack, type Point } from "@iflok/engine";
   import { Images, Renderer, imageUrl, levelImages } from "../renderer.ts";
   import { audio } from "../audio.ts";
+  import { StepClock, isMoveKey, stepInput } from "../play.ts";
   import { formatTime, progress, recordWin, rememberLast } from "../progress.ts";
   import { i18n } from "../i18n.svelte.ts";
   import { Tilt } from "./tilt.ts";
@@ -40,8 +41,7 @@
   const keys = new Set<string>();
   const tilt = untrack(() => control) === "tilt" ? new Tilt() : null;
   let raf = 0;
-  let last = 0;
-  let acc = 0;
+  const clock = new StepClock();
   let timers: ReturnType<typeof setTimeout>[] = [];
   let wakeLock: { release(): Promise<void> } | null = null;
 
@@ -92,45 +92,16 @@
     audio.stopSounds();
     audio.playMusic(level.sounds.background);
     void keepAwake();
-    last = performance.now();
-    acc = 0;
+    clock.reset();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
-  }
-
-  function input(): Input {
-    const t = tilt?.step();
-    const d = world.dogs[0];
-    let dx = 0;
-    let dy = 0;
-    if (keys.has("ArrowLeft") || keys.has("a")) dx -= 1;
-    if (keys.has("ArrowRight") || keys.has("d")) dx += 1;
-    if (keys.has("ArrowUp") || keys.has("w")) dy -= 1;
-    if (keys.has("ArrowDown") || keys.has("s")) dy += 1;
-    if ((dx || dy) && d) {
-      // keyboard, for a PC: the same movement through the chosen control
-      if (control === "touch") return { pressed: true, screen: { x: d.position.x + world.offset.x + dx * 60, y: d.position.y + world.offset.y + dy * 60 } };
-      if (control === "dpad") return { pressed: true, screen: { x: 160 + dx * 75, y: 400 + dy * 75 } };
-      return { pressed: true, tilt: { x: dx * 0.5, y: -dy * 0.5 } };
-    }
-    if (control === "tilt") return { pressed: tilt!.active, tilt: t };
-    return pointer ? { pressed: true, screen: pointer } : { pressed: false };
   }
 
   function loop(now: number) {
     raf = requestAnimationFrame(loop);
     if (phase !== "playing") return;
-    acc += Math.min(250, now - last);
-    last = now;
-    const dt = 1000 / STEPS_PER_SECOND;
-    let stepped = false;
-    while (acc >= dt && world.outcome === "playing") {
-      acc -= dt;
-      for (const e of world.step(input())) audio.play(e.sound, e.actor >= 0 ? `a${e.actor}` : e.sound);
-      renderer!.tick();
-      stepped = true;
-    }
-    if (!stepped) return; // 30 frames per second, as in 2010
+    // 30 frames per second, as in 2010
+    if (!clock.advance(now, world, renderer!, () => stepInput(world, control, keys, pointer, tilt))) return;
     renderer!.draw(world);
     updatePauseButton();
     if (world.outcome === "success") showSuccess();
@@ -192,8 +163,7 @@
     later(MENU.duration, () => {
       phase = "playing";
       audio.resumeMusic();
-      last = performance.now();
-      acc = 0;
+      clock.reset();
       raf = requestAnimationFrame(loop);
     });
   }
@@ -260,7 +230,7 @@
       else if (phase === "paused") resume();
       return;
     }
-    if (e.key.startsWith("Arrow") || "wasd".includes(e.key)) {
+    if (isMoveKey(e.key)) {
       keys.add(e.key);
       audio.unlock();
       e.preventDefault();

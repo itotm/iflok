@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
-  "exports": { ".": "./src/index.ts", "./levels/classic.json": "./levels/classic.json" }
+  "exports": { ".": "./src/index.ts", "./levels/classic.json": "./levels/classic.json", "./levels/decorations.json": "./levels/decorations.json" }
 }
