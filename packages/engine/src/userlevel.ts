@@ -373,6 +373,9 @@ export function expandDecorations(level: Level, catalog: Catalog): Level {
 
 // ---------------------------------------------------------------- checks
 
+/** distance; Math.hypot is not used because, like Math.sin, its last bit may differ between browsers (detmath.ts) */
+const dist = (dx: number, dy: number): number => Math.sqrt(dx * dx + dy * dy);
+
 export type IssueCode =
   | "noDog" | "manyDogs" | "noPen" | "noSheep" | "outside" | "onEdge" | "inObstacle" | "inPen" | "unreachable"
   | "dogUnreachable" | "bonusPoints" | "bonusInPen" | "bonusUnreachable" | "penSmall" | "zeroSegment" | "manyAnimals"
@@ -418,7 +421,7 @@ export function validateLevel(original: Level, catalog: Catalog): Issue[] {
     const blocked = level.linearObstacles.some((o) => o.upper === a.upper && isIntersectionCS(a.p, a.r, { x: o.x1, y: o.y1 }, { x: o.x2, y: o.y2 }))
       || level.circularObstacles.some((o) => o.upper === a.upper && isIntersectionCC(a.p, a.r, o, o.r));
     if (blocked) err("inObstacle", ref);
-    if (a.penned && level.objectives.some((o) => Math.hypot(a.p.x - o.x, a.p.y - o.y) <= o.r)) warn("inPen", ref);
+    if (a.penned && level.objectives.some((o) => dist(a.p.x - o.x, a.p.y - o.y) <= o.r)) warn("inPen", ref);
   }
 
   // the pens must hold the flock: the sheep take about three times their own area
@@ -430,7 +433,7 @@ export function validateLevel(original: Level, catalog: Catalog): Issue[] {
     [["linearObstacles", level.linearObstacles], ["sliders", level.sliders], ["gates", level.gates]];
   for (const [kind, items] of segments) {
     items.forEach((s, index) => {
-      if (Math.hypot(s.x2 - s.x1, s.y2 - s.y1) < 0.5) warn("zeroSegment", { kind, index });
+      if (dist(s.x2 - s.x1, s.y2 - s.y1) < 0.5) warn("zeroSegment", { kind, index });
     });
   }
   const upperUsed = [...level.sheep, ...level.dogs, ...level.linearObstacles, ...level.circularObstacles, ...level.muds, ...level.sliders, ...level.foods]
@@ -440,7 +443,7 @@ export function validateLevel(original: Level, catalog: Catalog): Issue[] {
   level.bonuses.forEach((b, index) => {
     if (b.points.length !== 5) err("bonusPoints", { kind: "bonuses", index });
     b.points.forEach((p, point) => {
-      if (level.objectives.some((o) => Math.hypot(p.x - o.x, p.y - o.y) <= o.r)) warn("bonusInPen", { kind: "bonuses", index, point });
+      if (level.objectives.some((o) => dist(p.x - o.x, p.y - o.y) <= o.r)) warn("bonusInPen", { kind: "bonuses", index, point });
     });
   });
 
@@ -514,7 +517,7 @@ export function reachField(level: Level, r: number) {
         for (let j = Math.max(0, Math.floor((s.y - s.r) / step)); j < Math.min(rows, Math.ceil((s.y + s.r) / step)); j++) {
           for (let i = Math.max(0, Math.floor((s.x - s.r) / step)); i < Math.min(cols, Math.ceil((s.x + s.r) / step)); i++) {
             const c = j * cols + i;
-            if (free[c] && !seen[c] && Math.hypot(i * step + step / 2 - s.x, j * step + step / 2 - s.y) <= s.r) {
+            if (free[c] && !seen[c] && dist(i * step + step / 2 - s.x, j * step + step / 2 - s.y) <= s.r) {
               seen[c] = 1;
               queue.push(c);
             }

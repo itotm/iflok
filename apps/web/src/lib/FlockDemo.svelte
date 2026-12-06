@@ -106,7 +106,7 @@
     last = now;
     const dt = 1000 / STEPS_PER_SECOND;
     let stepped = false;
-    while (acc >= dt) {
+    while (acc >= dt - 4) { // up to 4 ms early, for a regular rhythm (StepClock in play.ts)
       acc -= dt;
       world.sheep.forEach((s, i) => trail.set(i, { ...s.position }));
       world.step(pointer ? { pressed: true, screen: pointer } : { pressed: false });
@@ -126,10 +126,12 @@
   }
 
   onMount(() => {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = W * 2 * dpr;
-    canvas.height = H * 2 * dpr;
-    canvas.getContext("2d")!.setTransform(2 * dpr, 0, 0, 2 * dpr, 0, 0);
+    // the canvas is at most 320 CSS pixels wide: 2 pixels per point are sharp
+    // enough on any screen (3 on a phone would be over twice the pixels to fill)
+    const k = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = W * k;
+    canvas.height = H * k;
+    canvas.getContext("2d", { alpha: false })!.setTransform(k, 0, 0, k, 0, 0);
     reset();
     const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
     io.observe(canvas);

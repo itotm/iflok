@@ -691,7 +691,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => (spaceHeld = false)} />
 
-<div class="flex h-[calc(100dvh-3rem)] flex-col bg-paper">
+<div class="flex h-[calc(100dvh-3.5rem)] flex-col bg-paper"> <!-- under the 3.5 rem bar of App.svelte -->
   <!-- top bar -->
   <div class="flex flex-wrap items-center gap-2 border-b border-grass/30 px-2 py-1.5 text-sm">
     <button class="rounded px-2 py-1 font-bold text-grass hover:bg-grass/10" onclick={onBack}>← {te("back")}</button>

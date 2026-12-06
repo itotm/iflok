@@ -8,6 +8,15 @@ import { audio } from "./audio.ts";
 import type { Tilt } from "./classic/tilt.ts";
 import type { Renderer } from "./renderer.ts";
 
+/**
+ * Pixels of the game canvas per point. The images of the game are at 2 pixels
+ * per point (the Retina iPhone of 2010), so a sharper canvas adds nothing to
+ * them and costs a lot: on a phone at 3 device pixels per CSS pixel the canvas
+ * would have almost three times the pixels to fill at every frame, all of them
+ * resampled. Beyond 2 the browser enlarges the canvas when it composes the page.
+ */
+export const canvasPixelsPerPoint = (cssScale: number): number => Math.min(2, cssScale * (window.devicePixelRatio || 1));
+
 /** keys that move the dog: arrows and WASD */
 export const isMoveKey = (key: string): boolean => key.startsWith("Arrow") || "wasd".includes(key);
 
@@ -30,6 +39,9 @@ export function stepInput(w: World, control: ControlType, keys: ReadonlySet<stri
   return pointer ? { pressed: true, screen: pointer } : { pressed: false };
 }
 
+/** how early a step may run, in milliseconds (StepClock.advance) */
+const EARLY = 4;
+
 /** runs the engine in fixed steps, with their sounds */
 export class StepClock {
   private last = 0;
@@ -41,13 +53,21 @@ export class StepClock {
     this.acc = 0;
   }
 
-  /** the steps due by `now` (at most a quarter of a second); true when at least one ran */
+  /**
+   * The steps due by `now` (at most a quarter of a second); true when at least
+   * one ran. A step may fall due up to 4 ms early: the times of the frames
+   * jitter by a millisecond or two, and with an exact comparison a 60, 90 or
+   * 120 Hz screen would sometimes show a step for one frame more or less than
+   * the others (on a 120 Hz screen, 3 or 5 frames instead of 4), which is seen
+   * as stutter. The early part is taken back from the next step, so the game
+   * keeps exactly 30 steps per second.
+   */
   advance(now: number, w: World, renderer: Renderer, input: () => Input): boolean {
     this.acc += Math.min(250, now - this.last);
     this.last = now;
     const dt = 1000 / STEPS_PER_SECOND;
     let stepped = false;
-    while (this.acc >= dt && w.outcome === "playing") {
+    while (this.acc >= dt - EARLY && w.outcome === "playing") {
       this.acc -= dt;
       for (const e of w.step(input())) audio.play(e.sound, e.actor >= 0 ? `a${e.actor}` : e.sound);
       renderer.tick();

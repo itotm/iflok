@@ -26,30 +26,45 @@
   }
   const follow = () => (route = location.hash.replace(/^#/, ""));
 
+  // the start page is reached from the logo
   const nav: { id: Page; label: TextKey }[] = [
-    { id: "home", label: "navHome" },
     { id: "classic", label: "navClassic" },
     { id: "editor", label: "navEditor" },
     { id: "modern", label: "navModern" },
   ];
   const t = i18n.t;
+  let scrollY = $state(0);
 </script>
 
-<svelte:window onpopstate={follow} onhashchange={follow} />
+<svelte:window onpopstate={follow} onhashchange={follow} bind:scrollY />
 
 {#if page === "classic"}
   <ClassicApp onLeave={() => go("home")} />
 {:else}
-  <header class="sticky top-0 z-40 flex h-12 items-stretch gap-0.5 border-b border-grass/30 bg-paper px-2">
-    {#each nav as n (n.id)}
-      <a href="#{n.id}" class="flex items-center px-2 text-sm font-bold whitespace-nowrap sm:px-3 sm:text-base {page === n.id ? 'text-grass underline decoration-4 underline-offset-8' : 'text-ink'}"
-        onclick={(e) => { e.preventDefault(); go(n.id); }}>{t(n.label)}</a>
-    {/each}
-    <div class="ml-auto flex items-center">
-      {#each ["it", "en"] as l (l)}
-        <button class="px-2 py-1 text-xs font-bold tracking-widest {i18n.lang === l ? 'text-grass underline underline-offset-4' : 'text-ink/60'}"
-          onclick={() => i18n.set(l as Lang)} aria-pressed={i18n.lang === l}>{l.toUpperCase()}</button>
-      {/each}
+  <!-- On the start page the bar floats over the sky of the hero and takes its
+       frosted background only once the page scrolls; elsewhere it has it always. -->
+  <header class="sticky top-0 z-40 transition-[background-color,box-shadow,backdrop-filter] duration-300
+    {page !== 'home' || scrollY > 8 ? 'bg-paper/85 shadow-[0_1px_0_rgb(29_42_31/0.08),0_6px_20px_-12px_rgb(29_42_31/0.35)] backdrop-blur-md' : 'bg-transparent'}">
+    <div class="mx-auto flex h-14 max-w-6xl items-center gap-1 px-2 sm:gap-2 sm:px-4">
+      <a href="#home" class="mr-1 flex shrink-0 items-center gap-2 rounded-full py-1 pr-2 pl-1 sm:mr-3" aria-label="iFlok"
+        onclick={(e) => { e.preventDefault(); go("home"); }}>
+        <img src="./classic/site/icon-128.png" alt="" class="h-9 w-9 rounded-[0.7rem] shadow-[0_2px_0_rgb(29_42_31/0.25)]" />
+        <span class="hidden font-display text-[1.35rem] font-bold tracking-tight text-ink min-[420px]:inline">iFlok</span>
+      </a>
+      <nav class="flex min-w-0 items-center gap-0.5 sm:gap-1">
+        {#each nav as n (n.id)}
+          <a href="#{n.id}" aria-current={page === n.id ? "page" : undefined}
+            class="rounded-full px-1.5 py-1.5 font-display text-sm font-semibold whitespace-nowrap transition-colors min-[400px]:px-2.5 min-[400px]:text-[0.95rem] sm:px-3.5 sm:text-base
+              {page === n.id ? 'bg-grass text-white shadow-[0_2px_0_var(--color-grass-dark)]' : 'text-ink hover:bg-ink/8'}"
+            onclick={(e) => { e.preventDefault(); go(n.id); }}>{t(n.label)}</a>
+        {/each}
+      </nav>
+      <div class="ml-auto flex shrink-0 rounded-full bg-ink/8 p-0.5" role="group" aria-label="Language">
+        {#each ["it", "en"] as l (l)}
+          <button class="rounded-full px-2 py-1 text-xs font-bold tracking-wider transition-colors sm:px-2.5 {i18n.lang === l ? 'bg-white text-grass shadow-sm' : 'text-ink/60 hover:text-ink'}"
+            onclick={() => i18n.set(l as Lang)} aria-pressed={i18n.lang === l}>{l.toUpperCase()}</button>
+        {/each}
+      </div>
     </div>
   </header>
 

@@ -12,7 +12,7 @@
   import { Images, Renderer, imageUrl, levelImages } from "../renderer.ts";
   import { Scenery } from "../scenery.ts";
   import { audio } from "../audio.ts";
-  import { StepClock, isMoveKey, stepInput } from "../play.ts";
+  import { StepClock, canvasPixelsPerPoint, isMoveKey, stepInput } from "../play.ts";
   import { formatTime, progress } from "../progress.ts";
   import { load, save } from "../storage.ts";
   import { i18n } from "../i18n.svelte.ts";
@@ -58,12 +58,11 @@
 
   function resize() {
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(DISPLAY.width * scale * dpr);
-    canvas.height = Math.round(DISPLAY.height * scale * dpr);
-    const ctx = canvas.getContext("2d")!;
+    const k = canvasPixelsPerPoint(scale);
+    canvas.width = Math.round(DISPLAY.width * k);
+    canvas.height = Math.round(DISPLAY.height * k);
+    const ctx = canvas.getContext("2d", { alpha: false })!;
     ctx.setTransform(canvas.width / DISPLAY.width, 0, 0, canvas.height / DISPLAY.height, 0, 0);
-    ctx.imageSmoothingQuality = "high";
     if (renderer && world) renderer.draw(world);
   }
   $effect(() => {
@@ -82,7 +81,7 @@
     imagesReady ??= images.load(levelImages(world));
     await imagesReady;
     scenery ??= new Scenery(level, catalog, images);
-    renderer = new Renderer(canvas!.getContext("2d")!, images, scenery);
+    renderer = new Renderer(canvas!.getContext("2d", { alpha: false })!, images, scenery);
     resize();
   }
 

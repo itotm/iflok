@@ -59,7 +59,9 @@ The only runtime dependencies besides Svelte are
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), for
 the QR codes of shared levels, and [jsQR](https://github.com/cozmo/jsQR)
 (Apache-2.0), to read them with the camera where the browser has no
-`BarcodeDetector`.
+`BarcodeDetector`. The headings of the site use the
+[Fredoka](https://github.com/hafontia/Fredoka-One) typeface (SIL Open Font
+License 1.1), bundled through Fontsource.
 
 ## Credits
 

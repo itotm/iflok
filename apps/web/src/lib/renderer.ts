@@ -71,21 +71,26 @@ export class Renderer {
 
   draw(w: World): void {
     const c = this.ctx;
+    // the camera snapped to the pixels of the canvas: the level images are then
+    // copied pixel for pixel (at 2 pixels per point, their resolution), which is
+    // sharper and much cheaper than resampling them at every frame
+    const k = c.getTransform().a || 1;
+    const offset = { x: Math.round(w.offset.x * k) / k, y: Math.round(w.offset.y * k) / k };
     c.save();
     c.fillStyle = "rgb(46,110,54)";
     c.fillRect(-2, -2, DISPLAY.width + 4, DISPLAY.height + 4); // the canvas overscans the screen (Game.svelte)
 
-    this.drawLevelImage(w, w.level.images.background, this.scenery?.below);
+    this.drawLevelImage(offset, w.level.images.background, this.scenery?.below);
     c.save();
-    c.translate(w.offset.x, w.offset.y);
+    c.translate(offset.x, offset.y);
     this.drawStatics(w, 0);
     this.drawBonuses(w);
     this.drawActors(w, false);
     this.drawStatics(w, 1);
     c.restore();
-    this.drawLevelImage(w, w.level.images.top, this.scenery?.above);
+    this.drawLevelImage(offset, w.level.images.top, this.scenery?.above);
     c.save();
-    c.translate(w.offset.x, w.offset.y);
+    c.translate(offset.x, offset.y);
     this.drawActors(w, true);
     this.drawStatics(w, 2);
     for (const o of w.objectives) this.drawPen(o.position, o.r);
@@ -103,11 +108,11 @@ export class Renderer {
   }
 
   /** a level image (power-of-two texture, the level in its top-left corner) seen through the camera */
-  private drawLevelImage(w: World, name: string, drawn?: HTMLCanvasElement): void {
+  private drawLevelImage(offset: Point, name: string, drawn?: HTMLCanvasElement): void {
     const img = this.scenery ? drawn : this.images.get(name);
     if (!img) return;
     const k = this.scenery ? this.scenery.scale : this.images.scale;
-    this.ctx.drawImage(img, -w.offset.x * k, -w.offset.y * k, DISPLAY.width * k, DISPLAY.height * k, 0, 0, DISPLAY.width, DISPLAY.height);
+    this.ctx.drawImage(img, -offset.x * k, -offset.y * k, DISPLAY.width * k, DISPLAY.height * k, 0, 0, DISPLAY.width, DISPLAY.height);
   }
 
   private drawStatics(w: World, z: number): void {
@@ -153,19 +158,19 @@ export class Renderer {
     c.restore();
   }
 
-  /** dashed red ring: 18 segments of 10°, turning slowly */
+  /** dashed red ring: 18 segments of 10°, turning slowly (one dashed stroke instead of 18) */
   private drawPen(p: Point, r: number): void {
     const c = this.ctx;
+    const dash = (r * Math.PI) / 18;
     c.save();
     c.translate(p.x, p.y);
     c.rotate((this.ringRotation * Math.PI) / 180);
     c.strokeStyle = "rgba(255,0,0,0.3)";
     c.lineWidth = 6;
-    for (let i = 0; i < 18; i++) {
-      c.beginPath();
-      c.arc(0, 0, r, (i * 2 * Math.PI) / 18, ((i * 2 + 1) * Math.PI) / 18);
-      c.stroke();
-    }
+    c.setLineDash([dash, dash]);
+    c.beginPath();
+    c.arc(0, 0, r, 0, 2 * Math.PI);
+    c.stroke();
     c.restore();
   }
 

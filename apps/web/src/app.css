@@ -7,6 +7,49 @@
   --color-ink: #1d2a1f;
   --color-paper: #fbf8ee;
   --color-barn: #b3412f;
+  --color-sun: #f7c948;
+  --color-sun-dark: #c99a1c;
+  --color-sky: #9fd6f2;
+  --font-display: "Fredoka Variable", ui-rounded, system-ui, sans-serif;
+}
+
+/* headings in the rounded display face (Fredoka, SIL Open Font License) */
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* chunky buttons that sink when pressed, with a solid shadow under them */
+.btn-chunky {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.7rem 1.4rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  box-shadow: 0 5px 0 var(--btn-shadow);
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, filter 0.15s;
+}
+.btn-chunky:hover {
+  filter: brightness(1.04);
+}
+.btn-chunky:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--btn-shadow);
+}
+.btn-sun {
+  background: var(--color-sun);
+  color: var(--color-ink);
+  --btn-shadow: var(--color-sun-dark);
+}
+.btn-white {
+  background: white;
+  color: var(--color-grass-dark);
+  --btn-shadow: rgb(29 42 31 / 0.18);
 }
 
 html {

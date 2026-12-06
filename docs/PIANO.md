@@ -1,6 +1,6 @@
 # iFlok per il web: piano di sviluppo
 
-Stato: 30 novembre 2026. Le decisioni prese sono nella sezione 8 (numerate **D n** come le domande), le domande ancora aperte nella sezione 9. Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
+Stato: 6 dicembre 2026. Le decisioni prese sono nella sezione 8 (numerate **D n** come le domande), le domande ancora aperte nella sezione 9. Nel testo i punti che dipendono da una risposta sono segnati con **[D n]**.
 
 ## 1. Obiettivo
 
@@ -78,6 +78,13 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Editor: un'unica tavolozza a sinistra, con i gruppi a fisarmonica e la scheda dell'elemento scelto.
 - F7 anticipata (D34): README in italiano, workflow con la cache di LFS, piano di pubblicazione.
 
+06/12/2026:
+
+- Testata nuova della pagina di presentazione (4.3): barra che galleggia sul cielo e diventa smerigliata scorrendo, cielo con i raggi del sole come nel sito del 2010, colline a strati e la pecora e il cane del sito del 2010 (vettoriali dall'archivio) che si guardano da sopra il prato; titoli in Fredoka.
+- Prestazioni del gioco (4.3): canvas a 2 pixel per punto al massimo e ritmo regolare dei passi sugli schermi a 60/90/120 Hz; disegno di un fotogramma circa 8 volte più veloce su un telefono a 3 pixel per punto.
+- Determinismo verificato anche dentro Firefox e Chromium, confronto con paintarena (4.1).
+- Prova degli animali disegnati dal codice per il moderno (F5, D35-D36).
+
 ## 4. Architettura
 
 ### 4.1 Motore (`packages/engine`)
@@ -87,6 +94,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Modalità **moderna** come estensione: nuovi attori, regole e correzioni dei difetti attivati dal formato di livello v2, senza toccare il comportamento classico.
 - Partite registrabili: seme + input per passo → replay e "fantasma" del record.
 - **Matematica deterministica** (`detmath.ts`, fatto): `sin`, `cos`, `atan2`, `log`, `exp` e `pow` scritti in TypeScript con sole operazioni aritmetiche. Lo standard JavaScript non obbliga `Math.sin`, `Math.atan2`, `Math.pow`… a dare lo stesso risultato su tutti i browser, e infatti non lo danno: su JavaScriptCore (il motore di Safari) `Math.sin` differisce da V8 (Chrome) in circa il 3% dei casi e `Math.atan2` nel 17%, sempre nell'ultima cifra, e su una partita la differenza cresce fino a cambiare il percorso del gregge. Le funzioni sono il porting di fdlibm, la stessa libreria che usa V8: su Chrome danno gli stessi valori di `Math.*` al bit. `pow` moltiplica per gli esponenti interi e usa `exp(n·log x)` per quelli frazionari (gli esponenti classici variati del ±10% per animale), entro 4·10⁻¹⁵ da `Math.pow`. Verifica: un'impronta di 40 livelli × 3 difficoltà × 600 passi è identica su Node e su Bun (JavaScriptCore), mentre con `Math.*` era diversa; il test `detmath.test.ts` blocca quell'impronta, così la modalità classica non può cambiare senza accorgersene. Costo: la simulazione usa `sincos` (una sola riduzione dell'angolo per seno e coseno) e `powLog` (un solo logaritmo per i due esponenti del gregge) ed è circa il 20% più lenta che con `Math.*`, circa 15 µs per passo di un livello classico contro i 33 ms disponibili. Per la fedeltà non cambia nulla di visibile: l'originale lavorava su un altro processore con un'altra libreria matematica, quindi non era comunque riproducibile al bit.
+- **Confronto con paintarena** (06/12/2026). paintarena è deterministico con numeri interi: coordinate intere, seno e coseno da una tabella scritta a mano in gradi interi (×10000), arcotangente per soglie, radice quadrata intera con `Math.sqrt` corretta da un controllo esatto, sfc32 per il caso. Qui la stessa idea è fatta in virgola mobile: le quattro operazioni e la radice quadrata sono esatte per lo standard IEEE 754 su tutti i processori e in tutti i browser (JavaScript non può fondere moltiplicazione e somma), e le funzioni che i browser calcolano a modo loro (`sin`, `cos`, `atan2`, `log`, `exp`, `pow`) sono sostituite da `detmath.ts`; il caso è lo stesso sfc32. Gli interi di paintarena non sono adatti qui: le spinte k / dⁿ con esponenti frazionari e la modalità classica, che deve seguire i calcoli del 2010, vogliono la virgola mobile. Nel motore non resta nessuna funzione `Math.*` dipendente dal browser: `Math.sqrt` è una di quelle esatte (in tutti i motori è l'istruzione del processore, arrotondata correttamente), `Math.hypot` (non esatta) è stata tolta anche dai controlli dei livelli. Verifica: l'impronta di 40 livelli × 3 difficoltà × 600 passi calcolata **dentro Firefox (SpiderMonkey) e Chromium (V8)** è identica a quella del test su Node, come già su Bun (JavaScriptCore); manca solo una prova dentro Safari. La grafica non conta: il disegno può usare `Math.*` liberamente, perché non torna mai nella simulazione.
 
 ### 4.2 Formato dei livelli
 
@@ -102,6 +110,10 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 - Svelte 5, Tailwind 4, rotte con `#` come paintarena: `#home`, `#classic`, `#editor`, `#modern`, `#join/<codice>` (multigiocatore).
 - Disegno su Canvas 2D; WebGL solo se i livelli grandi del moderno lo richiedono (da misurare).
+- **Prestazioni** (06/12/2026, dopo gli scatti visti su un Android recente con Fennec). Due cause, corrette nel gioco del 2010, nella prova dell'editor e nella demo del gregge:
+  1. *Il canvas aveva troppi pixel.* Era grande quanto lo schermo in pixel veri: su un telefono a 3 pixel per pixel CSS, quasi 3,4 pixel per punto, cioè 1087×1625 pixel da riempire a ogni fotogramma, con le immagini del livello ingrandite e ricampionate (ingrandimento non intero, filtro "high"). Ora il canvas ha al massimo **2 pixel per punto**, la risoluzione delle immagini del gioco (il Retina del 2010): sopra, il browser lo ingrandisce quando compone la pagina, con la scheda grafica. In più la telecamera è allineata ai pixel del canvas, così le immagini del livello si copiano pixel per pixel, e il canvas è opaco. Misura (livello 36, un fotogramma, Firefox e Chromium su PC con 390×844 punti a 3×): da 5,4-7,1 ms a 0,7 ms. Su un telefono si moltiplica per 5-10: prima si superavano i 33 ms di un passo.
+  2. *Il ritmo dei passi era irregolare.* La simulazione fa un passo ogni 33,3 ms, il disegno segue lo schermo; con un confronto esatto, il tremolio di 1-2 ms dei tempi dei fotogrammi faceva durare metà dei passi un fotogramma in più o in meno (su 120 Hz 3, 4 o 5 fotogrammi invece di 4 sempre; su 90 Hz 2, 3 o 4 invece di 3), e il movimento scattava anche senza nessun rallentamento. Ora un passo può partire fino a 4 ms prima, recuperati al passo dopo: su 60, 90 e 120 Hz ogni passo dura lo stesso numero di fotogrammi (simulazione di 20000 fotogrammi con tremolio di ±1,5 ms), restando a 30 passi al secondo esatti.
+  Per il moderno (F5), dove si può cambiare la struttura: il paesaggio disegnato una volta e mosso dalla scheda grafica (strati sotto e sopra come elementi a parte, telecamera con una trasformazione CSS), sul canvas solo gli animali; disegno alla frequenza dello schermo con interpolazione tra due passi (D29); animali generati disegnati una volta per tipo e aspetto in piccole immagini (cache), non ridisegnati a ogni fotogramma; misura su un telefono Android con Firefox prima di passare a WebGL.
 - Audio con Web Audio (sbloccato al primo tocco, obbligatorio su iOS).
 - Salvataggi: localStorage per impostazioni e progressi, IndexedDB per i livelli dell'utente.
 - Testi in italiano e inglese, lingua scelta dal browser e modificabile.
@@ -118,6 +130,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 - `import-classic` (fatto) per il 2010: immagini dei livelli ritagliate (erano texture quadrate a potenza di 2, con spazio vuoto) e convertite in WebP, solo nella versione Retina (WebP c'è su tutti i browser di oggi, Safari compreso, quindi niente PNG di riserva); 5,6 MB in tutto. Un atlante degli sprite non serve: sono pochi e piccoli.
 - `import-decorations` (fatto): le decorazioni dell'editor ritagliate dai livelli del 2010 (4.2), in WebP.
+- Testata del sito (06/12/2026): la pecora e il cane (`classic/site/hero-sheep.svg`, `hero-dog.svg`) vengono dalla prima pagina di `grafica/Gianlu/fienile/SitoiFlok/header.ai` dell'archivio (vettoriale, l'intestazione del sito del 2010): convertita in SVG con `pdftocairo`, separati gli elementi dei due personaggi dal fondo, tenute solo le definizioni usate, sfumature alleggerite (15 e 13 KB). Script nella cartella di lavoro del 06/12/2026, fuori dal repo. Il resto della testata (cielo, raggi, sole, colline, nuvole) è CSS e SVG scritti a mano.
 - `import-modern` (da fare): prende i componenti da `grafica/` dell'archivio, li ritaglia e scala (1x/2x), genera il catalogo v2.
 - Suoni in MP3 (compatibili ovunque); per il moderno eventualmente Opus con MP3 di riserva.
 - Grafica nuova per il moderno: prevista, si deciderà più avanti cosa e chi.
@@ -240,6 +253,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - da provare sui dispositivi veri: iPad (tocco, due dita, file e condivisione), QR e QR animato letti dalla fotocamera di un telefono (su iPhone e iPad con jsQR, senza `BarcodeDetector`), inclinazione
 
 ### F5. iFlok moderno
+- **elementi generati** (proposta del 06/12/2026, D35-D36): tutto il moderno disegnato dal codice nello stile del 2010, animali compresi, senza le immagini del 2010. Il paesaggio lo fa già `scenery.ts`; per gli animali c'è una prova fuori dal repo (pecora, pecora nera, agnello, montone, mucche, toro, cane e, nuovi, lupo e galline), in tre parti come gli sprite (ombra, corpo, testa), con un aspetto diverso per ogni individuo. Vantaggi: elementi nuovi senza un grafico (una gallina è una funzione di 15 righe), varianti gratis, nitidi a ogni ingrandimento (livelli grandi con zoom), meno file da scaricare; nell'editor del moderno meno voci nella tavolozza, perché le 40 decorazioni ritagliate dai livelli del 2010 non servono più (un masso o un albero generato ha già grandezza, forma e colore regolabili)
 - livelli composti da componenti (formato v2), ombre automatiche, livelli grandi con zoom (anche con due dita) e mappa
 - correzione di tutti i difetti del 2010 (sezione 10)
 - nuovi attori: lupo, galline, toro, agnello, montone, tutti usati nei nuovi livelli. Il lupo nei primi livelli spaventa soltanto le pecore e il cane lo mette in fuga; salendo di livello le mangia (se ne perdi troppe il livello è perso). Il comportamento degli altri si definisce costruendo i livelli.
@@ -259,9 +273,11 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
 - [x] README in inglese e in italiano (`README.it.md`), crediti e licenze di grafica e suoni
 - [x] controllo che nel repo e nella sua storia non ci siano riferimenti locali (nomi di macchine, percorsi, indirizzi, email: i commit usano l'indirizzo noreply di GitHub)
 - [x] workflow: grafica e suoni di LFS nella cache delle Actions, per non consumare la banda di LFS a ogni push
-- [ ] repo pubblico (lo rende pubblico il proprietario)
-- [ ] GitHub Pages con "GitHub Actions" come sorgente e dominio `iflok.itotm.org` (come paintarena); su Cloudflare un record CNAME `iflok` → `itotm.github.io` **solo DNS**, senza proxy; quando GitHub ha emesso il certificato, "Enforce HTTPS". HTTPS serve per PWA e fotocamera
-- [ ] prova del sito pubblicato: installazione, offline, editor, collegamenti e QR (che ora funzionano tra dispositivi qualunque)
+- [x] repo pubblico (30/11/2026)
+- [x] GitHub Pages con "GitHub Actions" come sorgente e dominio `iflok.itotm.org` (come paintarena), primo deploy il 30/11/2026
+- [x] DNS e HTTPS (30/11/2026, certificato fino al 28/02/2027, rinnovo automatico): su Cloudflare un record CNAME `iflok` → `itotm.github.io` **solo DNS**, senza proxy; quando GitHub ha emesso il certificato, "Enforce HTTPS". HTTPS serve per PWA e fotocamera
+- [x] prova del sito pubblicato in Chromium: pagina, gioco, editor, service worker e funzionamento offline
+- [ ] prova sui dispositivi veri: installazione, offline, collegamenti e QR tra telefono e PC (ora funzionano tra dispositivi qualunque)
 - statistiche: nessuno script nella pagina; il numero di richieste si vede dal pannello DNS di Cloudflare
 
 ## 6. Rischi
@@ -323,7 +339,11 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 
 ## 9. Domande aperte
 
-Nessuna per ora.
+**D35.** Moderno solo con elementi generati (proposta in F5): (a) sì, anche gli animali: le immagini del 2010 restano solo nella versione 2010; (b) generati il paesaggio e gli animali nuovi, gli sprite del 2010 per gli animali che li hanno.
+
+**D36.** Editor e tavolozza: (a) due stili di livello: "2010" (immagini e decorazioni del 2010, come ora) e "moderno" (solo elementi generati, tavolozza corta), scelto alla creazione del livello; (b) togliere dalla tavolozza le decorazioni del 2010 e tenerle solo per i livelli già fatti; (c) lasciare tutto com'è finché il moderno non c'è.
+
+**D37.** Testata nuova (06/12/2026): va bene così, o la si cambia (colori, personaggi, titolo, movimento della pecora e del cane, nuvole)?
 
 ## 10. Difetti del gioco del 2010
 

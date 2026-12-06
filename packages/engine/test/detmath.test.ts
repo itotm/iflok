@@ -69,7 +69,8 @@ test("sincos and powLog give the same values as sin, cos and pow", () => {
 // Fingerprint of the classic simulation: 40 levels × 3 difficulties × 600
 // steps with scripted input, hashed bit by bit. The classic mode is locked, so
 // this number must not change; it was also checked to be the same on
-// JavaScriptCore (Bun), where Math.* gives different results. If a change to
+// JavaScriptCore (Bun), where Math.* gives different results, and inside
+// Firefox (SpiderMonkey) and Chromium (V8) on 6/12/2026. If a change to
 // the engine is meant to alter the classic behaviour, update it consciously.
 const CLASSIC_FINGERPRINT = 467418198;
 

@@ -7,7 +7,7 @@ export type Lang = "it" | "en";
 
 const DICT = {
   it: {
-    navHome: "iFlok", navClassic: "Gioca 2010", navEditor: "Editor", navModern: "Moderno",
+    navClassic: "Gioca 2010", navEditor: "Editor", navModern: "Moderno",
     backToSite: "Torna al sito",
     loading: "Caricamento…",
     tiltDenied: "Senza il permesso per i sensori di movimento l'inclinazione non funziona: uso il d-pad.",
@@ -20,7 +20,7 @@ const DICT = {
     installIos: "Per installarla su iPhone o iPad: tocca Condividi, poi «Aggiungi alla schermata Home». Funziona anche senza rete.",
   },
   en: {
-    navHome: "iFlok", navClassic: "Play 2010", navEditor: "Editor", navModern: "Modern",
+    navClassic: "Play 2010", navEditor: "Editor", navModern: "Modern",
     backToSite: "Back to the site",
     loading: "Loading…",
     tiltDenied: "Tilt needs permission for the motion sensors: switching to the d-pad.",

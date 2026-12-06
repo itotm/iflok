@@ -7,7 +7,7 @@
   import { World, DISPLAY, medalFor, type ControlType, type Difficulty, type LevelPack, type Point } from "@iflok/engine";
   import { Images, Renderer, imageUrl, levelImages } from "../renderer.ts";
   import { audio } from "../audio.ts";
-  import { StepClock, isMoveKey, stepInput } from "../play.ts";
+  import { StepClock, canvasPixelsPerPoint, isMoveKey, stepInput } from "../play.ts";
   import { formatTime, progress, recordWin, rememberLast } from "../progress.ts";
   import { i18n } from "../i18n.svelte.ts";
   import { Tilt } from "./tilt.ts";
@@ -54,14 +54,14 @@
 
   function resize() {
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round((DISPLAY.width + 2 * OVERSCAN) * scale * dpr);
-    canvas.height = Math.round((DISPLAY.height + 2 * OVERSCAN) * scale * dpr);
+    const k = canvasPixelsPerPoint(scale);
+    canvas.width = Math.round((DISPLAY.width + 2 * OVERSCAN) * k);
+    canvas.height = Math.round((DISPLAY.height + 2 * OVERSCAN) * k);
     const kx = canvas.width / (DISPLAY.width + 2 * OVERSCAN);
     const ky = canvas.height / (DISPLAY.height + 2 * OVERSCAN);
-    const ctx = canvas.getContext("2d")!;
+    // opaque: the renderer paints every pixel, and the page need not blend the canvas
+    const ctx = canvas.getContext("2d", { alpha: false })!;
     ctx.setTransform(kx, 0, 0, ky, OVERSCAN * kx, OVERSCAN * ky);
-    ctx.imageSmoothingQuality = "high";
     if (renderer && world) renderer.draw(world);
   }
   $effect(() => {
@@ -79,7 +79,7 @@
     world = new World(level, pack.catalog, difficulty, control, (Math.random() * 2 ** 32) >>> 0);
     const images = new Images();
     await images.load(levelImages(world));
-    renderer = new Renderer(canvas.getContext("2d")!, images);
+    renderer = new Renderer(canvas.getContext("2d", { alpha: false })!, images);
     renderer.draw(world);
     audio.preload([...new Set([...world.sheep, ...world.dogs].flatMap((a) => a.sounds)), level.style.sounds.timer, "bonus1", "bonus1off", "stamp", level.sounds.background]);
     phase = "starting";

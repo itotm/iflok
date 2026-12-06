@@ -122,24 +122,48 @@
   const ccBySa = $derived(`https://creativecommons.org/licenses/by-sa/4.0/${i18n.lang === "it" ? "deed.it" : ""}`);
 </script>
 
-<section class="bg-grass text-white">
-  <div class="mx-auto flex max-w-3xl flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
-    <img src="./classic/site/logo.png" alt="" class="h-32 w-32 rounded-3xl shadow-lg" />
-    <div>
-      <h1 class="text-4xl font-black">iFlok</h1>
-      <p class="mt-1 text-lg">{t.tagline}</p>
-      <div class="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-        <button class="rounded-lg bg-hay px-4 py-2 font-bold text-ink" onclick={() => go("classic")}>{t.play}</button>
-        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("editor")}>{t.editor}</button>
-        <button class="rounded-lg border-2 border-hay px-4 py-2 font-bold" onclick={() => go("modern")}>{t.modern}</button>
-      </div>
-      {#if pwa.canInstall}
-        <p class="mt-3 text-sm"><button class="rounded-lg bg-white px-3 py-1 font-bold text-grass" onclick={() => pwa.install()}>{i18n.t("install")}</button>
-          {i18n.t("installHint")}</p>
-      {:else if pwa.iosHint}
-        <p class="mt-3 text-sm">{i18n.t("installIos")}</p>
-      {/if}
+<!-- The hero: a sky with the sunburst of the 2010 site header, rolling hills
+     and the sheep and the dog of that header (vector drawings from the archive)
+     looking at each other over the meadow. It slides under the floating bar. -->
+<section class="hero relative -mt-14 overflow-hidden pt-14">
+  <div class="hero-rays pointer-events-none absolute inset-0" aria-hidden="true"></div>
+  <svg class="hero-cloud hero-cloud-a pointer-events-none absolute" viewBox="0 0 120 50" aria-hidden="true">
+    <path d="M18 44h86a14 14 0 0 0 0-28 22 22 0 0 0-40-8A18 18 0 0 0 34 20 12 12 0 0 0 18 44Z" />
+  </svg>
+  <svg class="hero-cloud hero-cloud-b pointer-events-none absolute" viewBox="0 0 120 50" aria-hidden="true">
+    <path d="M14 44h88a12 12 0 0 0 0-24 20 20 0 0 0-36-6 16 16 0 0 0-28 6 12 12 0 0 0-24 24Z" />
+  </svg>
+
+  <div class="relative z-10 mx-auto flex max-w-3xl flex-col items-center px-5 pt-8 text-center sm:pt-12">
+    <h1 class="hero-title">iFlok</h1>
+    <p class="mt-3 max-w-xl font-display text-lg leading-snug font-medium text-ink sm:text-2xl">{t.tagline}</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      <button class="btn-chunky btn-sun" onclick={() => go("classic")}>
+        <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>
+        {t.play}
+      </button>
+      <button class="btn-chunky btn-white" onclick={() => go("editor")}>{t.editor}</button>
+      <button class="btn-chunky btn-white" onclick={() => go("modern")}>{t.modern}</button>
     </div>
+    {#if pwa.canInstall}
+      <p class="mt-4 text-sm text-ink/80"><button class="mr-1 rounded-full bg-ink px-3 py-1 font-bold text-white" onclick={() => pwa.install()}>{i18n.t("install")}</button>
+        {i18n.t("installHint")}</p>
+    {:else if pwa.iosHint}
+      <p class="mt-4 text-sm text-ink/80">{i18n.t("installIos")}</p>
+    {/if}
+  </div>
+
+  <div class="hero-meadow relative" aria-hidden="true">
+    <div class="hero-sun absolute"></div>
+    <svg class="absolute inset-0 h-full w-full" viewBox="0 0 1440 240" preserveAspectRatio="none">
+      <path fill="#a8d982" d="M0 96C220 80 420 110 600 134s420 10 560-22 230-30 280-26v158H0Z" />
+    </svg>
+    <img src="./classic/site/hero-sheep.svg" alt="" class="hero-sheep absolute" />
+    <img src="./classic/site/hero-dog.svg" alt="" class="hero-dog absolute" />
+    <svg class="absolute inset-0 h-full w-full" viewBox="0 0 1440 240" preserveAspectRatio="none">
+      <path fill="#66b24e" d="M0 128C150 116 320 124 440 150S640 192 760 190s300-34 420-56 220-16 260-14v120H0Z" />
+      <path fill="var(--color-paper)" d="M0 222c300-30 640-12 900 4s400-6 540-20v34H0Z" />
+    </svg>
   </div>
 </section>
 
@@ -264,3 +288,75 @@
     </dl>
   </section>
 </div>
+
+<style>
+  .hero {
+    --meadow: clamp(150px, 22vw, 270px);
+    background: linear-gradient(180deg, #8fd1f3 0%, #c4e8f7 55%, #eaf6ee 100%);
+  }
+  /* the sunburst of 2010, soft: pale rays from the sun behind the hills */
+  .hero-rays {
+    background: repeating-conic-gradient(from -3deg at 52% calc(100% - var(--meadow) * 0.26), rgb(255 246 200 / 0.55) 0deg 6deg, transparent 6deg 15deg);
+    mask-image: linear-gradient(180deg, transparent 0%, black 45%, black 100%);
+  }
+  .hero-sun {
+    left: 52%;
+    bottom: 26%;
+    width: clamp(110px, 14vw, 190px);
+    aspect-ratio: 1;
+    transform: translate(-50%, 50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #ffe680, #f7c948 70%);
+    box-shadow: 0 0 0 14px rgb(255 236 150 / 0.45), 0 0 60px 30px rgb(255 236 150 / 0.5);
+  }
+  .hero-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(4.5rem, 16vw, 8.5rem);
+    line-height: 0.95;
+    letter-spacing: -0.02em;
+    color: white;
+    /* the black outline of the 2010 drawings, and a solid shadow */
+    -webkit-text-stroke: 0.09em var(--color-ink);
+    paint-order: stroke fill;
+    text-shadow: 0 0.06em 0 var(--color-ink);
+  }
+  .hero-meadow {
+    height: var(--meadow);
+    margin-top: clamp(-40px, -2vw, -10px);
+  }
+  /* both peek over the green hill: their lower edge is hidden behind it */
+  .hero-sheep {
+    left: max(-10px, 5vw);
+    bottom: 27%;
+    width: clamp(140px, 27vw, 340px);
+    transform-origin: 70% 100%;
+    animation: hero-peek 7s ease-in-out infinite;
+  }
+  .hero-dog {
+    right: max(-4px, 6vw);
+    bottom: 30%;
+    width: clamp(105px, 19vw, 240px);
+    transform-origin: 40% 100%;
+    animation: hero-peek 7s ease-in-out -3.5s infinite;
+  }
+  @keyframes hero-peek {
+    0%, 70%, 100% { transform: translateY(0) rotate(0); }
+    80% { transform: translateY(-3%) rotate(-1.5deg); }
+    90% { transform: translateY(0) rotate(1deg); }
+  }
+  .hero-cloud {
+    fill: white;
+    opacity: 0.9;
+    animation: hero-drift 90s linear infinite;
+  }
+  .hero-cloud-a { top: 18%; left: 6%; width: clamp(70px, 9vw, 130px); }
+  .hero-cloud-b { top: 30%; left: 72%; width: clamp(60px, 7vw, 110px); opacity: 0.75; animation-duration: 120s; animation-delay: -40s; }
+  @keyframes hero-drift {
+    from { transform: translateX(-30vw); }
+    to { transform: translateX(30vw); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-sheep, .hero-dog, .hero-cloud { animation: none; }
+  }
+</style>

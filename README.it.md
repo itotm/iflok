@@ -60,7 +60,9 @@ Le sole dipendenze oltre a Svelte sono
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT),
 per i QR code dei livelli condivisi, e [jsQR](https://github.com/cozmo/jsQR)
 (Apache-2.0), per leggerli con la fotocamera dove il browser non ha
-`BarcodeDetector`.
+`BarcodeDetector`. I titoli del sito usano il carattere
+[Fredoka](https://github.com/hafontia/Fredoka-One) (SIL Open Font License 1.1),
+incluso tramite Fontsource.
 
 ## Crediti
 
