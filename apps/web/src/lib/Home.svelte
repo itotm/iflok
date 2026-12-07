@@ -135,7 +135,8 @@
   </svg>
 
   <div class="relative z-10 mx-auto flex max-w-3xl flex-col items-center px-5 pt-8 text-center sm:pt-12">
-    <h1 class="hero-title">iFlok</h1>
+    <!-- the brush lettering of the 2010 title, splash screen and site sign -->
+    <h1 class="hero-title"><img src="./classic/site/lettering.svg" alt="iFlok" /></h1>
     <p class="mt-3 max-w-xl font-display text-lg leading-snug font-medium text-ink sm:text-2xl">{t.tagline}</p>
     <div class="mt-6 flex flex-wrap justify-center gap-3">
       <button class="btn-chunky btn-sun" onclick={() => go("classic")}>
@@ -309,17 +310,12 @@
     background: radial-gradient(circle at 50% 45%, #ffe680, #f7c948 70%);
     box-shadow: 0 0 0 14px rgb(255 236 150 / 0.45), 0 0 60px 30px rgb(255 236 150 / 0.5);
   }
-  .hero-title {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: clamp(4.5rem, 16vw, 8.5rem);
-    line-height: 0.95;
-    letter-spacing: -0.02em;
-    color: white;
-    /* the black outline of the 2010 drawings, and a solid shadow */
-    -webkit-text-stroke: 0.09em var(--color-ink);
-    paint-order: stroke fill;
-    text-shadow: 0 0.06em 0 var(--color-ink);
+  .hero-title img {
+    width: clamp(250px, 68vw, 470px);
+    aspect-ratio: 988 / 358;
+    /* white as on the 2010 splash screen; a soft shadow keeps it readable
+       over the pale rays */
+    filter: drop-shadow(0 3px 6px rgb(29 42 31 / 0.45));
   }
   .hero-meadow {
     height: var(--meadow);

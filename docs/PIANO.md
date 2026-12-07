@@ -85,6 +85,10 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Determinismo verificato anche dentro Firefox e Chromium, confronto con paintarena (4.1).
 - Prova degli animali disegnati dal codice per il moderno (F5, D35-D36).
 
+07/12/2026:
+
+- La scritta iFlok della testata e della barra è quella a pennello delle grafiche del 2010 (titolo, schermata di caricamento, cartello del sito), cioè il carattere LeviBrush dell'archivio: la parola sola, in tracciati SVG (`classic/site/lettering.svg`), senza il file del carattere. Nella testata è bianca con un'ombra morbida, nella barra è rossa come la scritta LOADING della schermata di caricamento del 2010 (D39, D40).
+
 ## 4. Architettura
 
 ### 4.1 Motore (`packages/engine`)

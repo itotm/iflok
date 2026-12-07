@@ -49,7 +49,7 @@
       <a href="#home" class="mr-1 flex shrink-0 items-center gap-2 rounded-full py-1 pr-2 pl-1 sm:mr-3" aria-label="iFlok"
         onclick={(e) => { e.preventDefault(); go("home"); }}>
         <img src="./classic/site/icon-128.png" alt="" class="h-9 w-9 rounded-[0.7rem] shadow-[0_2px_0_rgb(29_42_31/0.25)]" />
-        <span class="hidden font-display text-[1.35rem] font-bold tracking-tight text-ink min-[420px]:inline">iFlok</span>
+        <span class="lettering hidden h-6 w-[4.15rem] bg-[#e3001b] min-[440px]:block"></span>
       </a>
       <nav class="flex min-w-0 items-center gap-0.5 sm:gap-1">
         {#each nav as n (n.id)}
