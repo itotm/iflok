@@ -203,12 +203,12 @@ export class World {
   sheep: Sheep[] = [];
   dogs: Dog[] = [];
   bonuses: Bonus[] = [];
-  private linear: Obstacle[] = [];
-  private circular: (CircleItem & { field: Field })[] = [];
-  private foods: (CircleItem & { field: Field })[] = [];
-  private muds: (CircleItem & { speedMultiplier: number; underwater: boolean })[] = [];
-  private sliders: Slider[] = [];
-  private gates: LinearItem[] = [];
+  protected linear: Obstacle[] = [];
+  protected circular: (CircleItem & { field: Field })[] = [];
+  protected foods: (CircleItem & { field: Field })[] = [];
+  protected muds: (CircleItem & { speedMultiplier: number; underwater: boolean })[] = [];
+  protected sliders: Slider[] = [];
+  protected gates: LinearItem[] = [];
   objectives: (CircleItem & { multiplier: number })[] = [];
 
   size: Point;
@@ -221,10 +221,10 @@ export class World {
   steps = 0;
   outcome: Outcome = "playing";
 
-  private border: { exponent: number; multiplier: number; effectDistance: number };
-  private inMud = false;
-  private near = { p2: false };
-  private field = { weight: 0, angle: 0 };
+  protected border: { exponent: number; multiplier: number; effectDistance: number };
+  protected inMud = false;
+  protected near = { p2: false };
+  protected field = { weight: 0, angle: 0 };
 
   constructor(level: Level, catalog: Catalog, difficulty: Difficulty, control: ControlType, seed: number) {
     this.level = level;
@@ -359,7 +359,7 @@ export class World {
     return false;
   }
 
-  private updateDog(dog: Dog, pressed: boolean, deltaX: number, deltaY: number): void {
+  protected updateDog(dog: Dog, pressed: boolean, deltaX: number, deltaY: number): void {
     dog.minimumSheepSquareDistance = Infinity;
     dog.positionRejected = false;
     dog.underwater = false;
@@ -433,7 +433,7 @@ export class World {
   }
 
   /** speed multiplier of the mud the actor stands in (1 = none); also sets `underwater` and `inMud` */
-  private mud(a: Actor): number {
+  protected mud(a: Actor): number {
     let inMud = false;
     let multiplier = 1;
     this.inMud = false;
@@ -452,7 +452,7 @@ export class World {
     return inMud ? multiplier : 1;
   }
 
-  private updateSheep(s: Sheep): void {
+  protected updateSheep(s: Sheep): void {
     const p = s.p;
     const rng = this.rng;
     s.positionRejected = false;
@@ -603,7 +603,7 @@ export class World {
     if (this.gateIntersection(s.position, s.proposedPosition)) s.proposedUpper = !s.upper;
   }
 
-  private commitSheep(s: Sheep): void {
+  protected commitSheep(s: Sheep): void {
     s.beforeLastPosition = s.lastPosition;
     s.lastPosition = s.position;
     if (s.positionRejected) {
@@ -623,7 +623,7 @@ export class World {
     s.inObjective = this.objectives.some((o) => squareModulus(s.position, o.position) <= o.squareR);
   }
 
-  private commitDog(dog: Dog, sounds: SoundEvent[]): void {
+  protected commitDog(dog: Dog, sounds: SoundEvent[]): void {
     if (dog.positionRejected) {
       dog.proposedPosition = dog.position;
       dog.proposedUpper = dog.upper;
@@ -641,7 +641,7 @@ export class World {
     }
   }
 
-  private verifyCollisions(sounds: SoundEvent[]): void {
+  protected verifyCollisions(sounds: SoundEvent[]): void {
     for (const s of this.sheep) {
       for (const o of this.linear) {
         if (s.proposedUpper === o.upper && isIntersectionCS(s.proposedPosition, s.r, o.shape.p1, o.shape.p2)) {
