@@ -31,7 +31,7 @@ QR code.
 | Cartella | Contenuto |
 |---|---|
 | `packages/engine` | simulazione (porting fedele del codice del 2010), formati dei livelli (livelli classici in `levels/classic.json`; livelli dell'editor, controlli, file `.iflok` e collegamenti in `userlevel.ts` e `archive.ts`) |
-| `apps/web` | sito: Svelte 5, Tailwind CSS 4, disegno su canvas, editor dei livelli in `src/lib/editor` |
+| `apps/web` | sito: Svelte 5, Tailwind CSS 4, disegno su canvas, editor dei livelli in `src/lib/editor`, disegno del paesaggio generato del moderno in `src/lib/modern` |
 | `scripts` | `import-classic.ts`: converte il database dei livelli originale e importa grafica, suoni e video dall'archivio; `import-decorations.ts`: ritaglia le decorazioni dell'editor dalle immagini dei livelli del 2010 |
 | `docs` | piano di sviluppo |
 

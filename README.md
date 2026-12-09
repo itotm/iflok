@@ -29,7 +29,7 @@ levels stay on the device; levels travel as files, links and QR codes.
 | Folder | Contents |
 |---|---|
 | `packages/engine` | simulation (faithful port of the 2010 code), level formats (classic levels in `levels/classic.json`; editor levels, checks, `.iflok` files and links in `userlevel.ts` and `archive.ts`) |
-| `apps/web` | website: Svelte 5, Tailwind CSS 4, canvas renderer, level editor in `src/lib/editor` |
+| `apps/web` | website: Svelte 5, Tailwind CSS 4, canvas renderer, level editor in `src/lib/editor`, drawing of the generated scenery of the modern iFlok in `src/lib/modern` |
 | `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive; `import-decorations.ts`: cuts the decorations of the editor out of the 2010 level pictures |
 | `docs` | development plan |
 

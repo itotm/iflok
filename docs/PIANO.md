@@ -100,6 +100,13 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
   - **barra di stato nell'app installata**: da iOS 26 il sistema sfoca la cima della pagina sotto la barra di stato, e con `black-translucent` la pagina finiva sotto la barra. Tolto `apple-mobile-web-app-status-bar-style` (WebKit lo dà per superato): la pagina comincia sotto la barra, che prende il colore della pagina. Una fascia fissa di 12 px in cima, invisibile, dà al sistema un colore pieno da cui prendere quello della barra e gli fa togliere la sfocatura (soluzione riportata come provata su iPad da altri progetti). Chi ha già l'icona sulla schermata Home deve toglierla e rimetterla: lo stile della barra è fissato all'installazione.
 - Pagina di prova del nuovo editor, quarto giro (fuori dal repo): dodici accessori generati, cioè mulino con le pale che girano, ponte (due corrimano come ingombro e un impalcato su cui la corrente non agisce), fienile, pozzo, abbeveratoio, carro di fieno, tronco caduto, arnie, zucche, spaventapasseri, cartello, panni stesi; tavolozza a gruppi richiudibili. Una fila quasi dritta di arnie va fusa in una capsula sola (D46: poche primitive).
 - Animali: esportati montone e lupo dai disegni vettoriali del 2010. Galline (bianca e marrone) e maiale erano già sprite pronti nel 2010, anche in versione "in acqua", ma nessun livello li usa e ne restano solo le immagini piccole: ridisegnati in vettoriale sopra l'originale (D51 = a). Disegnati nello stesso stile, da rivedere (D57): gallo, pulcino, anatra, oca bianca e grigia, capra, asino, coniglio, maiale pezzato.
+- F5, seconda tappa (prima versione, da rifinire): il disegno del paesaggio generato e l'editor nuovo nel sito, sul motore moderno della prima tappa (`packages/engine/src/modern`):
+  - **disegno** (`apps/web/src/lib/modern/`): tutti gli elementi disegnati dai modelli del motore come nella pagina di prova (`draw.ts`), con stagni, fango e siepi che si toccano fusi, le pale dei mulini che girano e i rami degli alberi spogli sopra gli animali; animali dalle immagini del 2010 e da quelle nuove in WebP a 4 pixel per punto (`public/modern/animals/`, 66 file, 210 KB), composti come nel gioco del 2010 (ombra, corpo, testa). Nella prova (`renderer.ts`) il paesaggio è disegnato una volta in due strati (sotto e sopra gli animali) e a ogni fotogramma si copia la parte inquadrata; si ridisegnano solo animali, pale, osso e indicatori del 2010
+  - **editor** su `#editor`, al posto di quello di F4: tavolozza a gruppi richiudibili con gli animali in una griglia di figure, due strumenti per tipo (uno/tanti, dritto/mano libera), gesti, maniglie di grandezza, rotazione ed entrata del recinto, pulsanti delle azioni accanto alla selezione, annulla/ripeti, zoom, mano, due dita, "Mostra ingombro", controlli sulla mappa e in elenco, impostazioni del livello, copia 1:1 di un livello del 2010 (D36). Si usa con il tocco (iPad) e, con la tavolozza e il pannello a cassetto, anche sul telefono
+  - **Prova** con `ModernWorld`: tocco, d-pad, inclinazione con il pulsante per ricentrarla, pausa, medaglie e tempo dell'oro, sullo schermo 320×480 del 2010
+  - **livelli e condivisione**: database nuovo `iflok-modern`; al primo avvio i livelli di F4 vengono convertiti (`convertClassicLevel`) e il database vecchio resta com'era. Collegamenti `#m/`, QR animato `IF3/`, file `.iflok` con pacchetto versione 3; collegamenti `#l/`, QR `IF2/` e file di F4 si aprono ancora, convertiti
+  - tolto il codice dell'editor di F4 rimasto inutile (disegno, modello, tavolozza, scheda dell'elemento); restano `scenery.ts` e le immagini delle decorazioni (D80, D81)
+  - prove nel browser (fuori dal repo): ogni strumento con tocco e trascinamento, con il mouse e con il tocco, rotazione dal trascinamento, linee allungate e chiuse, tutte le azioni, annulla/ripeti, copia del 2010, prova con i tre comandi, collegamento, file e collegamento di F4, ricarica; schermate su PC, iPad e telefono
 
 ## 4. Architettura
 
@@ -276,6 +283,7 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
   - **una sola primitiva**: la capsula (segmento con spessore; il cerchio è una capsula lunga zero). Albero: solo il tronco. Sasso: cerchio, capsula o poligono convesso di 6-10 lati. Muro, staccionata, siepe: catena di capsule, circa 1,5 ogni 100 punti. Stagno e fango: aree senza collisione. In un bosco dipinto i tronchi restano distinti e si fondono solo se sono molto vicini (D47). Quando più pezzi si fondono (tronchi vicini, sassi), l'ingombro fuso resta una forma sola e semplice, per tenere poche le primitive, e occupa uno spazio simile a quello dei pezzi: due tronchi diventano una capsula con circa il raggio dei tronchi, non un segmento sottile tra i centri; un gruppo di sassi l'inviluppo dei loro ingombri, rientrato di qualche punto perché non risulti più grande di quello che si vede (D46)
   - **regole dell'ingombro**, misurate sul motore: segmento di almeno 20 punti; profilo entro 5 punti dalla linea; varchi chiusi sotto i 12 punti e passabili dai 30 in su (60 se devono passare le mucche), mai in mezzo, dove una pecora entra e non passa; angoli concavi di almeno 45° (sotto i 30° una pecora resta bloccata per sempre con le collisioni del 2010); tasche chiuse se l'apertura è sotto i 30 punti e la profondità oltre metà apertura. La lunghezza dei segmenti cambia anche il gioco: con le spinte sommate del 2010 un muro in pezzi da 5 punti spinge quasi 4 volte più di un segmento unico
   - **calcoli**: griglia degli ostacoli costruita al caricamento (celle di 64 punti). Risultati identici al bit a quelli di oggi e, con 80 animali e 3000 segmenti, 0,25 ms per passo invece di 5,1 (su un PC; un telefono è stimato 5-10 volte più lento, non misurato). Senza griglia il passo supera i 2 ms intorno a 1150 segmenti. Scartato il campo di distanze precalcolato: guadagna poco (0,16 ms), con celle di 2 punti costa 8 MB e 250 ms, e fa spingere solo l'ostacolo più vicino. Con la griglia il limite diventano gli animali tra loro (80 animali 0,12 ms, 300 animali 0,86 ms)
+  - [x] **disegno ed editor, prima versione** (09/12/2026, sezione 3): disegno del paesaggio dai modelli del motore, editor nuovo su `#editor` al posto di quello di F4, prova con `ModernWorld`, livelli di F4 convertiti, collegamenti, QR e file nel formato nuovo. Da fare: rifiniture (D80-D91), prove sui dispositivi veri
   - **editor** (D43, D44): una tavolozza. Per ogni tipo di elemento due strumenti affiancati: **uno** (premi e trascina per la grandezza; un tocco ne mette uno di grandezza casuale nell'intervallo scelto) e **tanti** (premi e trascina per dipingerne molti: bosco, sassi sparsi, prato; per stagno e fango più macchie che si fondono). I covoni di fieno hanno solo lo strumento singolo, i fiori solo quello per tanti. Ogni elemento scelto si ruota da una maniglia (disegno e ingombro insieme, senza cambiare la forma; per il recinto gira l'apertura, per un animale è l'orientamento di partenza). Per muri, staccionate, siepi e ruscelli i due strumenti sono pezzo dritto e mano libera. Tre tipi di alberi: latifoglie, abeti (irregolari), alberi spogli (o con poche foglie piccole, come in primavera) con i rami attraverso cui si vede. Per muri, staccionate, siepi e ruscelli un tocco senza trascinare non fa niente: le linee si fanno solo trascinando e si allungano ripartendo da un'estremità (D49). Elementi simili che si toccano (pozze di fango, stagni, siepi) si disegnano come una forma sola, senza contorni interni; nei dati restano separati. L'editor si usa anche da iPad, quindi niente dipende dalla tastiera: accanto al riquadro dell'elemento scelto ci sono i pulsanti delle azioni (nuovo aspetto, nuova forma, duplica, elimina e quelle del tipo, come inverti il verso del ruscello o gira l'apertura del recinto); le scorciatoie restano come aggiunta sul PC. Nuovo aspetto lascia l'ingombro com'è, nuova forma lo cambia (D40). I dettagli strumento per strumento si definiscono sulla pagina di prova
 - **animali** (D35): i disegni del 2010, identici, a risoluzione più alta. L'archivio ha i disegni vettoriali in tre parti (corpo, testa, ombra) di pecora, pecora nera, agnello, montone, mucche, toro, cane e lupo: riesportati e allineati al riquadro dello sprite del 2010 coincidono con gli sprite (provato su pecora, pecora nera, agnello, mucche, toro e cane; le mucche hanno piccole differenze di colore da controllare). Il file della testa del montone contiene il disegno intero ed è da separare; il lupo non ha uno sprite del 2010 con cui confrontarlo. Il disegno vettoriale della mucca marrone chiaro ha la testa color crema e i marroni più spenti dello sprite: i colori si prendono dallo sprite del 2010. L'agnello si disegna più piccolo (0,8), perché nei disegni è grande quasi come la pecora. Le galline ci sono solo come immagini piccole. Nell'editor: clic per un animale, trascinare solo per il gregge di pecore
 - livelli composti da componenti (formato v2), ombre automatiche, livelli grandi con zoom (anche con due dita) e mappa
@@ -382,10 +390,64 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 48 | Siepi che si toccano: disegnate fuse in una forma sola, come fango e stagni. |
 | 49 | Muri, staccionate, siepi e ruscelli: un tocco senza trascinare non fa niente; le linee si fanno solo trascinando (pezzo dritto o mano libera), si allungano ripartendo da un'estremità e si chiudono finendo sul punto di partenza. |
 | 50 | Larghezza di passaggio calcolata dall'animale più grande del livello (30 punti con le sole pecore, 60 con le mucche); apertura del recinto regolabile, mai più stretta del passaggio. |
+| 62 | File di arnie piegate: va bene che nei varchi l'ingombro superi il disegno fino a circa 4 punti. |
+| 63 | Carro di fieno messo trascinando: le stanghe verso il dito. |
+| 64 | Lupo fermo in gioco finché non se ne decide il comportamento. |
+| 65 | Montone: raggio 12 in un riquadro di 32 punti, come nei dati del 2010. |
+| 66 | Larghezza di passaggio per animale (09/12/2026): ogni animale ha la sua (2 × raggio + 6, arrotondata a 10: 30 per pecore, agnelli e cane, 60 per le mucche). Le capsule che chiudono varchi e sacche portano la larghezza del varco chiuso, e un animale le sente solo se il varco è più stretto del suo passaggio: in un bosco le pecore passano tra tronchi a 40 punti, le mucche no, e nessuna si incastra. Precisa D50. |
+| 67 | Recinto messo trascinando: la lunghezza dà la grandezza, la direzione l'entrata; la larghezza dell'entrata si regola con una maniglia, mai sotto il passaggio. |
 
 ## 9. Domande aperte
 
 **D55.** Barra di stato nell'app installata su iPhone e iPad (09/12/2026): da provare su un dispositivo vero dopo aver rimesso l'icona, insieme all'inclinazione. Se resta una sfumatura sulla cima del gioco, il campo va abbassato di un margine fisso (altri progetti usano 12-40 px).
+
+Motore del moderno (09/12/2026); nel codice valgono già le proposte:
+
+**D70.** Muri dei livelli del 2010 convertiti: (a) l'ingombro resta la linea sottile del 2010 e il muro si disegna spesso circa 10 punti, quindi gli animali si sovrappongono al disegno di circa 5 punti; (b) ingombro spesso come il disegno, ma ogni varco del 2010 si stringe di circa 10 punti. Proposta: (a).
+
+**D71.** Ponti: i corrimano stanno al livello superiore e gli animali sul ponte passano sopra la riva, come nel 2010, anche per i ponti fatti nell'editor. Proposta: sì.
+
+**D72.** Ogni elemento spinge gli animali una volta sola, dalla capsula più vicina, entro 50 punti come i muri del 2010; da ritarare giocando. Proposta: sì.
+
+**D73.** Conversione: il cibo vicino a un ostacolo tondo diventa un covone solido con il cibo; il resto un covone non solido. Proposta: sì.
+
+**D74.** Conversione delle decorazioni di F4: (a) un albero singolo diventa un albero, con il tronco come ostacolo; (b) i gruppi di alberi si tolgono; (c) gli abbeveratoi restano abbeveratoi; (d) le "scatole" di sassi diventano anelli di muro di pietre. Proposta: tutte come scritto.
+
+**D75.** Il mulino del livello 40 è più grande di ogni mulino del moderno: (a) toglierlo, com'è ora; (b) mulini fino a raggio 80. Proposta: (b).
+
+**D76.** Un varco che ha già un altro pezzo in mezzo non prende una capsula di chiusura sua (sul livello di prova da 419 a 238 capsule). Proposta: sì.
+
+**D77.** Galline, pulcino e coniglio hanno un passaggio di 20 punti e passano in varchi da 20 a 30 punti che fermano le pecore. Proposta: sì.
+
+**D78.** Un livello aperto da un link diventa una copia nuova, come in F4. Proposta: sì.
+
+**D79.** Livelli del 2010 convertiti: si accettano gli avvisi che vengono dai dati originali (tra cui una pecora del livello 7 irraggiungibile per un varco al limite, circa 18 punti). Proposta: sì.
+
+Editor nuovo, prima versione (09/12/2026):
+
+**D80.** `apps/web/src/lib/scenery.ts` (il disegno dei livelli di F4) non lo usa più nessuno: resta solo come tipo in `renderer.ts` del gioco del 2010. Toglierlo (con una modifica a `renderer.ts` che non cambia il gioco) o lasciarlo?
+
+**D81.** Le 40 immagini delle decorazioni (`public/decor/`, 580 KB nella cache per l'uso senza rete) non si disegnano più. Toglierle? `decorations.json` resta, serve per convertire i livelli di F4.
+
+**D82.** L'editor ora si apre anche sul telefono, con la tavolozza e il pannello a cassetto (F4 lo escludeva sotto i 768×500 punti). Tenerlo?
+
+**D83.** La prova usa lo schermo 320×480 del 2010 con la sua telecamera e la mappa. Tenerlo per ora, o schermo intero e orizzontale per il moderno?
+
+**D84.** Osso (bonus): nella tavolozza non c'è. Gli ossi dei livelli convertiti restano e si vedono (punti nell'editor, animazione nella prova), ma non si spostano. Aggiungere lo strumento?
+
+**D85.** Animali in acqua: non ci sono immagini "in acqua" ad alta risoluzione; ora sono senza ombra e con il disegno normale. Va bene o servono disegni?
+
+**D86.** Recinti delle copie del 2010 (senza staccionata): anello rosso tratteggiato. Va bene?
+
+**D87.** Nuovo aspetto e nuova forma: niente fantasma dell'ingombro di prima e niente misura dello scostamento, che c'erano nella pagina di prova. Servono?
+
+**D88.** Controlli: i varchi stretti di boschi e sassi dipinti danno molti avvisi uguali nell'elenco. Raggrupparli?
+
+**D89.** Ponte: un animale sotto il ponte (nel ruscello) si disegna sopra l'impalcato. Serve uno strato in più: ora o più avanti?
+
+**D90.** Pulsante "Mantello" per le mucche (passa tra le tre mucche del 2010), non previsto nella pagina di prova: tenerlo?
+
+**D91.** Il codice del sito è cresciuto (file principale 596 KB, 183 KB compressi; Vite avvisa sopra i 500 KB): caricare l'editor solo quando si apre?
 
 
 ## 10. Difetti del gioco del 2010
