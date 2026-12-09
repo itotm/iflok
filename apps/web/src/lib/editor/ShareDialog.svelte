@@ -3,12 +3,14 @@
   // of the phone); for one small level a link and its QR code, which the
   // system camera of a phone opens; for any level, and for several, a
   // sequence of QR codes in a loop, read with "Receive with the camera".
+  // Everything is written in the modern format (share.ts).
   import { onDestroy, onMount, tick } from "svelte";
-  import { FILE_EXTENSION, FILE_TYPE, encodeFrames, encodeLevelLink, writePackFile, type Level } from "@iflok/engine";
+  import { FILE_EXTENSION, FILE_TYPE, type modern } from "@iflok/engine";
   import { drawQr } from "./qr.ts";
+  import { encodeModernFrames, linkFor, writeModernPackFile } from "./share.ts";
   import { te } from "./texts.ts";
 
-  let { levels, title, onClose }: { levels: Level[]; title: string; onClose: () => void } = $props();
+  let { levels, title, onClose }: { levels: modern.ModernLevel[]; title: string; onClose: () => void } = $props();
 
   /** a QR code read from a screen is reliable up to about 1.4 KB */
   const QR_LIMIT = 1400;
@@ -34,11 +36,11 @@
   onMount(() => {
     dialog.showModal();
     void (async () => {
-      const data = await writePackFile(title, levels);
+      const data = await writeModernPackFile(title, levels);
       file = new File([data as Uint8Array<ArrayBuffer>], fileName, { type: FILE_TYPE });
       canShareFile = !!navigator.canShare?.({ files: [file] });
-      if (single) link = `${location.origin}${location.pathname}#l/${await encodeLevelLink(levels[0])}`;
-      frames = await encodeFrames(levels);
+      if (single) link = await linkFor(levels[0]);
+      frames = await encodeModernFrames(levels);
       mode = fits ? "one" : "many";
       await show();
     })();

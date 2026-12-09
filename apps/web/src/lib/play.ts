@@ -6,7 +6,6 @@
 import { STEPS_PER_SECOND, type ControlType, type Input, type Point, type World } from "@iflok/engine";
 import { audio } from "./audio.ts";
 import type { Tilt } from "./classic/tilt.ts";
-import type { Renderer } from "./renderer.ts";
 
 /**
  * Pixels of the game canvas per point. The images of the game are at 2 pixels
@@ -62,7 +61,7 @@ export class StepClock {
    * as stutter. The early part is taken back from the next step, so the game
    * keeps exactly 30 steps per second.
    */
-  advance(now: number, w: World, renderer: Renderer, input: () => Input): boolean {
+  advance(now: number, w: World, renderer: { tick(): void }, input: () => Input): boolean {
     this.acc += Math.min(250, now - this.last);
     this.last = now;
     const dt = 1000 / STEPS_PER_SECOND;

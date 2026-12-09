@@ -6,12 +6,13 @@
   import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
   import { pwa } from "./lib/pwa.svelte.ts";
 
-  // routes: #home (start page), #classic, #editor (#editor/<level id>), #l/<level> (a level
-  // received with a link or a QR code, handled by the editor page), #modern
+  // routes: #home (start page), #classic, #editor (#editor/<level id>), #m/<level> (a level
+  // received with a link or a QR code, handled by the editor page; #l/<level> is the
+  // link of the first editor, still opened), #modern
   type Page = "home" | "classic" | "editor" | "modern";
   const parse = (h: string): Page => {
     const p = h.replace(/^#/, "");
-    if (p === "editor" || p.startsWith("editor/") || p.startsWith("l/")) return "editor";
+    if (p === "editor" || p.startsWith("editor/") || p.startsWith("m/") || p.startsWith("l/")) return "editor";
     return p === "classic" || p === "modern" ? p : "home";
   };
   let route = $state(location.hash.replace(/^#/, ""));

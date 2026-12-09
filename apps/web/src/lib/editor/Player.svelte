@@ -1,16 +1,17 @@
 <script lang="ts">
-  // Plays a level made with the editor, on the 320×480 screen of the 2010
-  // game scaled to the window: the same engine and renderer, with simple
-  // menus of the site instead of the 2010 ones. The three controls of 2010
+  // Plays a modern level (ModernWorld, F5), on the 320×480 screen of the
+  // 2010 game scaled to the window, with its camera and indicators, and
+  // simple menus of the site instead of the 2010 ones. The three controls of 2010
   // (touch, d-pad, tilt) and the keyboard. In the editor, at the end of a
   // game the time can become the gold time.
   import { onMount } from "svelte";
   import {
-    DISPLAY, World, expandDecorations, medalFor, startOffset,
-    type Catalog, type ControlType, type Difficulty, type Level, type Point,
+    DISPLAY, medalFor, modern,
+    type Catalog, type ControlType, type Difficulty, type Point,
   } from "@iflok/engine";
-  import { Images, Renderer, imageUrl, levelImages } from "../renderer.ts";
-  import { Scenery } from "../scenery.ts";
+  import { Images, imageUrl } from "../renderer.ts";
+  import { ModernRenderer } from "../modern/renderer.ts";
+  import { sprites } from "../modern/sprites.ts";
   import { audio } from "../audio.ts";
   import { StepClock, canvasPixelsPerPoint, isMoveKey, stepInput } from "../play.ts";
   import { formatTime, progress } from "../progress.ts";
@@ -20,7 +21,7 @@
   import { te } from "./texts.ts";
 
   let { level, catalog, test = false, onClose, onGold }: {
-    level: Level;
+    level: modern.ModernLevel;
     catalog: Catalog;
     test?: boolean;
     onClose: () => void;
@@ -42,14 +43,14 @@
   const scale = $derived(Math.max(0.1, Math.min(width / DISPLAY.width, (height - 8) / DISPLAY.height)));
 
   let canvas = $state<HTMLCanvasElement>();
-  let world: World | null = null;
-  let renderer: Renderer | null = null;
+  let world: modern.ModernWorld | null = null;
+  let renderer: ModernRenderer | null = null;
   let pointer: Point | null = null;
   const keys = new Set<string>();
   let tilt: Tilt | null = null;
   let raf = 0;
   const clock = new StepClock();
-  let scenery: Scenery | null = null;
+  let scene: modern.Scene | null = null;
   let imagesReady: Promise<void> | null = null;
   let images: Images | null = null;
 
@@ -63,7 +64,8 @@
     canvas.height = Math.round(DISPLAY.height * k);
     const ctx = canvas.getContext("2d", { alpha: false })!;
     ctx.setTransform(canvas.width / DISPLAY.width, 0, 0, canvas.height / DISPLAY.height, 0, 0);
-    if (renderer && world) renderer.draw(world);
+    renderer?.cache();
+    renderer?.draw();
   }
   $effect(() => {
     void scale;
@@ -73,16 +75,24 @@
   /** a new game, drawn at its first step */
   async function prepare(d: Difficulty) {
     difficulty = d;
-    // the decorations become obstacles, food, mud and bridges for the engine
-    const playable = { ...expandDecorations(level, catalog), offset: startOffset(level) };
-    world = new World(playable, catalog, d, control, (Math.random() * 2 ** 32) >>> 0);
+    // the scene is built once: every game of this level shares it
+    scene ??= modern.buildScene(level, catalog);
+    const w = new modern.ModernWorld(level, catalog, d, control, (Math.random() * 2 ** 32) >>> 0, { scene });
+    world = w;
     images ??= new Images();
-    // a second start while the first is still loading waits for the same images
-    imagesReady ??= images.load(levelImages(world));
+    // a second start while the first is still loading waits for the same images:
+    // the 2010 indicators and the bone; the animals are the modern sprites
+    imagesReady ??= Promise.all([
+      images.load([...Object.values(w.level.style.images), ...w.bonuses.flatMap((b) => w.catalog.animations[b.animation].frames)]),
+      sprites.load(),
+    ]).then(() => undefined);
     await imagesReady;
-    scenery ??= new Scenery(level, catalog, images);
-    renderer = new Renderer(canvas!.getContext("2d", { alpha: false })!, images, scenery);
+    if (world !== w) return;
+    // the canvas has its size before the renderer caches the scenery at that resolution
+    renderer = null;
     resize();
+    renderer = new ModernRenderer(canvas!.getContext("2d", { alpha: false })!, images, w);
+    renderer.draw();
   }
 
   async function start(d: Difficulty) {
@@ -97,8 +107,8 @@
     phase = "loading";
     await prepare(d);
     const w = world!;
-    audio.preload([...new Set([...w.sheep, ...w.dogs].flatMap((a) => a.sounds)), level.style.sounds.timer, "bonus1", "bonus1off"]);
-    audio.playMusic(level.sounds.background);
+    audio.preload([...new Set([...w.sheep, ...w.dogs].flatMap((a) => a.sounds))].filter(Boolean).concat([w.level.style.sounds.timer, "bonus1", "bonus1off"]));
+    audio.playMusic(level.music);
     goldDone = false;
     phase = "playing";
     tilt?.calibrate();
@@ -118,7 +128,7 @@
     if (phase !== "playing" || !world || !renderer) return;
     const w = world;
     if (!clock.advance(now, w, renderer, () => stepInput(w, control, keys, pointer, tilt))) return;
-    renderer.draw(world);
+    renderer.draw();
     if (world.outcome !== "playing") end();
   }
 

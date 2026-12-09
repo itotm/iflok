@@ -1,171 +1,120 @@
 <script lang="ts">
-  // The palette on the left of the editor: "Select" and what is chosen now,
-  // with everything about it, then the elements in groups that open one at
-  // a time, each entry with its picture.
-  import { tick, untrack } from "svelte";
-  import type { Catalog } from "@iflok/engine";
-  import { i18n } from "../i18n.svelte.ts";
-  import { SHORTCUTS, effectKeys, itemId, paletteSections, paletteTiles, type PaletteItem, type Tool } from "./palette.ts";
+  // The palette of the editor (D43): Select and Move view on top, then the
+  // groups, one open at a time (the one with the current tool opens by
+  // itself). A row is a kind: its picture and name choose the half used
+  // last; the two halves on the right are "one" and "many" (or "straight"
+  // and "freehand" for the lines). The animals are a grid of pictures.
+  import { load, save } from "../storage.ts";
+  import { GROUPS, ROWS, TOOLS, groupOfRow, rowState, saveTools } from "./tools.ts";
+  import { drawFlockThumb, drawThumb } from "./thumbs.ts";
   import { te, type EditorTextKey } from "./texts.ts";
 
-  let { catalog, tool, decorType, animalType, streamType = $bindable(), bridgeWidth = $bindable(), drafting, onPick, onFinishDraft }: {
-    catalog: Catalog;
-    tool: Tool;
-    decorType: string;
-    animalType: string;
-    streamType: string;
-    bridgeWidth: number;
-    drafting: boolean;
-    onPick: (tool: Tool, variant?: string) => void;
-    onFinishDraft: () => void;
-  } = $props();
+  let { tool, onTool, spritesVersion = 0 }: { tool: string; onTool: (t: string) => void; spritesVersion?: number } = $props();
 
-  const sections = paletteSections(untrack(() => catalog));
-  let tiles = $state<Record<string, string>>({});
-  void paletteTiles(sections, untrack(() => catalog)).then((t) => (tiles = t));
-
-  const current = $derived(itemId(tool, tool === "decor" ? decorType : tool === "animal" ? animalType : undefined));
-  let open = $state<string>("animals");
-
-  // a tool chosen with its letter opens its group
+  let openGroup = $state(load<string>("editor.group", "trees"));
+  // the group of a tool chosen elsewhere (keyboard, a selection) opens by itself
   $effect(() => {
-    const id = current;
-    const s = sections.find((x) => x.items.some((i) => i.id === id));
-    if (!s) return;
-    untrack(() => (open = s.id));
-    void tick().then(() => document.getElementById(`palette-group-${s.id}`)?.scrollIntoView({ block: "start" }));
+    const g = groupOfRow(TOOLS[tool]?.row ?? "");
+    if (g) openGroup = g;
   });
 
-  const name = (item: PaletteItem): string => {
-    if (item.tool === "decor") return catalog.decorations?.[item.variant!]?.name[i18n.lang] ?? item.variant!;
-    if (item.tool === "animal") return te(`animal_${item.variant}` as EditorTextKey);
-    return te(`t_${item.tool}` as EditorTextKey);
-  };
-  const shortcut = (item: PaletteItem): string => (item.tool === "animal" ? item.variant! : item.tool === "decor" ? "" : (SHORTCUTS[item.tool] ?? "")).toUpperCase();
+  function toggle(g: string) {
+    openGroup = openGroup === g ? "" : g;
+    save("editor.group", openGroup);
+  }
 
-  const info = $derived.by(() => {
-    if (tool === "decor") {
-      const t = catalog.decorations?.[decorType];
-      const fx = t ? effectKeys(t.effects) : [];
-      return {
-        name: t?.name[i18n.lang] ?? "",
-        tag: te("imageTag"),
-        size: t ? `${Math.round(t.size.x)} × ${Math.round(t.size.y)}` : "",
-        key: "E",
-        how: te("h_decor"),
-        game: [...(fx.length ? fx.map((k) => te(k)) : [te("noEffect")]), te(t?.layer === "above" ? "layerAbove" : "layerBelow"), ...(fx.length ? [te("solidNote")] : [])],
-      };
-    }
-    const cow = tool === "animal" && catalog.sheep[animalType]?.movingObstacle;
-    return {
-      name: tool === "animal" ? te(`animal_${animalType}` as EditorTextKey) : te(`t_${tool}` as EditorTextKey),
-      tag: SIZED.includes(tool) ? te("drawnTag") : "",
-      size: "",
-      key: tool === "animal" ? `N, ${animalType}` : (SHORTCUTS[tool] ?? "").toUpperCase(),
-      how: te(`h_${tool}` as EditorTextKey),
-      game: tool === "select" ? [] : [te(cow ? "f_cow" : (`f_${tool}` as EditorTextKey))],
-    };
-  });
-  /** pictures from the 2010 levels, at their size */
-  const PICTURE = (i: PaletteItem) => i.tool === "decor" || i.tool === "windmill";
-  /** the tools drawn at the size the user chooses */
-  const SIZED: Tool[] = ["pen", "wall", "fence", "rock", "tree", "water", "mud", "stream", "bridge", "gate", "hay"];
-  const sel = "w-full rounded border border-grass/40 bg-white px-1 py-0.5 text-sm";
+  function choose(t: string) {
+    rowState[TOOLS[t].row].last = t;
+    saveTools();
+    onTool(t);
+  }
+
+  /** draws a row's picture, again when the animal pictures arrive */
+  function thumb(canvas: HTMLCanvasElement, arg: { row: string; s: number; v: number }) {
+    const paint = (a: typeof arg) => (a.row === "flock" ? drawFlockThumb(canvas, a.s) : drawThumb(canvas, a.row, a.s));
+    paint(arg);
+    return { update: paint };
+  }
+
+  const variantKey = (t: string): EditorTextKey => `v_${TOOLS[t].variant ?? "one"}` as EditorTextKey;
+  const currentRow = $derived(TOOLS[tool]?.row ?? "");
 </script>
 
-<nav class="flex w-72 shrink-0 xl:w-[22rem] flex-col border-r border-grass/30 text-sm" aria-label={te("tools")}>
-  <!-- select -->
-  <div class="border-b border-grass/30 p-2">
-    <button class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-bold {tool === 'select' ? 'bg-grass text-white' : 'border border-grass/40 hover:bg-grass/10'}"
-      aria-pressed={tool === "select"} onclick={() => onPick("select")}>
-      <span class="w-5 text-center text-base" aria-hidden="true">↖</span>
-      <span class="flex-1">{te("t_select")}</span>
-      <kbd class="rounded border border-current/30 px-1 text-[10px] font-normal opacity-70">V</kbd>
-    </button>
-  </div>
+{#snippet icon(kind: string)}
+  {#if kind === "select"}
+    <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true"><path d="M6 3v16l4-4 3 6 3-1.4-3-6h5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round" /></svg>
+  {:else if kind === "hand"}
+    <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true"><path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10m0-.5V4a1.5 1.5 0 0 1 3 0v6m0-1V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-3 0-4.5-1.5-6.5-4.5L3.3 13a1.5 1.5 0 0 1 2.4-1.8L8 14" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  {:else if kind === "one"}
+    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor" /></svg>
+  {:else if kind === "many"}
+    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><circle cx="7" cy="15" r="3.6" fill="currentColor" /><circle cx="16" cy="16" r="3" fill="currentColor" /><circle cx="12" cy="7.5" r="3.3" fill="currentColor" /></svg>
+  {:else if kind === "straight"}
+    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d="M5 18 19 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><circle cx="5" cy="18" r="2.4" fill="currentColor" /><circle cx="19" cy="6" r="2.4" fill="currentColor" /></svg>
+  {:else}
+    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d="M4 17c3-9 6 3 9-4s5-6 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+  {/if}
+{/snippet}
 
-  <!-- the elements, by group -->
-  <div class="min-h-0 flex-1 overflow-y-auto">
-    <h2 class="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-ink/60">{te("elements")}</h2>
-    {#each sections as s (s.id)}
-      {@const isOpen = open === s.id}
-      {@const drawn = s.items.filter((i) => !PICTURE(i))}
-      {@const pictures = s.items.filter(PICTURE)}
-      <div class="scroll-mt-0 border-t border-grass/15" id="palette-group-{s.id}">
-        <h3>
-          <button class="flex w-full items-center gap-2 px-3 py-2 text-left font-bold hover:bg-grass/10 {isOpen ? 'text-grass' : ''}"
-            aria-expanded={isOpen} aria-controls="palette-{s.id}" onclick={() => (open = isOpen ? "" : s.id)}>
-            <span class="flex h-7 w-7 shrink-0 overflow-hidden rounded bg-[rgb(46,109,54)]" aria-hidden="true">
-              {#if tiles[s.items[0].id]}<img src={tiles[s.items[0].id]} alt="" class="h-full w-full" />{/if}
-            </span>
-            <span class="flex-1">{te(`s_${s.id}` as EditorTextKey)}</span>
-            {#if s.items.some((i) => i.id === current)}<span class="h-2 w-2 rounded-full bg-cyan-500" aria-hidden="true"></span>{/if}
-            <span class="text-xs font-normal text-ink/50 tabular-nums">{s.items.length}</span>
-            <span class="text-xs transition-transform {isOpen ? 'rotate-90' : ''}" aria-hidden="true">▶</span>
-          </button>
-        </h3>
-        {#if isOpen}
-          <div id="palette-{s.id}" class="space-y-2 px-2 pb-3">
-            {#each [[drawn, "drawnTag"], [pictures, "imageTag"]] as const as [items, tag] (tag)}
-              {#if items.length}
-                {#if drawn.length && pictures.length}<p class="px-1 text-[11px] text-ink/60">{te(tag)}</p>{/if}
-                <div class="grid grid-cols-3 gap-1.5 xl:grid-cols-4">
-                  {#each items as item (item.id)}
-                    {@const on = item.id === current}
-                    <button class="group relative flex flex-col items-center gap-0.5 rounded-md p-1 text-center {on ? 'bg-grass/15 ring-2 ring-cyan-500' : 'hover:bg-grass/10'}"
-                      aria-pressed={on} aria-label={name(item)} title={shortcut(item) ? `${name(item)} (${shortcut(item)})` : name(item)} onclick={() => onPick(item.tool, item.variant)}>
-                      <span class="block aspect-square w-full overflow-hidden rounded bg-[rgb(46,109,54)]">
-                        {#if tiles[item.id]}<img src={tiles[item.id]} alt="" class="h-full w-full" draggable="false" />{/if}
-                      </span>
-                      <span class="line-clamp-2 text-[11px] leading-tight">{name(item)}</span>
-                      {#if shortcut(item)}<kbd class="absolute top-1.5 right-1.5 rounded bg-black/55 px-1 text-[10px] leading-4 text-white">{shortcut(item)}</kbd>{/if}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            {/each}
-          </div>
-        {/if}
-      </div>
+<nav class="space-y-1 p-2 text-sm select-none" aria-label={te("tools")}>
+  <div class="grid grid-cols-2 gap-1">
+    {#each ["select", "hand"] as t (t)}
+      <button class="flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-2 py-1 text-left font-bold {tool === t ? 'border-grass bg-grass/15 text-grass' : 'border-transparent bg-white/70'}"
+        data-tool={t} aria-pressed={tool === t} onclick={() => onTool(t)}>
+        {@render icon(t)}<span class="leading-tight">{te(ROWS[t].name)}</span></button>
     {/each}
   </div>
 
-  <!-- what is chosen now, with everything about it: at the bottom, so that the groups above do not move -->
-  <div class="max-h-[45%] space-y-1.5 overflow-y-auto border-t border-grass/30 bg-white/70 p-2.5">
-    <div class="flex gap-2.5">
-      {#if tool !== "select"}
-        <div class="h-20 w-20 shrink-0 overflow-hidden rounded-md bg-[rgb(46,109,54)]">
-          {#if tiles[current]}<img src={tiles[current]} alt="" class="h-full w-full" draggable="false" />{/if}
+  {#each GROUPS as g (g.id)}
+    {@const open = openGroup === g.id}
+    <div class="rounded-lg {g.rows.includes(currentRow) ? 'bg-grass/8' : ''}">
+      <button class="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-left font-black text-grass" data-group={g.id} aria-expanded={open} onclick={() => toggle(g.id)}>
+        <span class="flex-1">{te(g.name)}</span>
+        {#if !open}
+          <span class="flex gap-0.5" aria-hidden="true">
+            {#each g.rows.slice(0, 4) as r (r)}<canvas use:thumb={{ row: r, s: 20, v: spritesVersion }} class="h-5 w-5 rounded"></canvas>{/each}
+          </span>
+        {/if}
+        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+      </button>
+      {#if open && g.id === "animals"}
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1 p-1">
+          {#each g.rows as r (r)}
+            {#each ROWS[r].tools as t (t)}
+              <button class="relative flex aspect-square items-center justify-center rounded-lg border-2 {tool === t ? 'border-grass ring-2 ring-grass/40' : 'border-transparent'}"
+                data-tool={t} title={t === "flock" ? te("r_flock") : te(ROWS[r].name)} aria-label={t === "flock" ? te("r_flock") : te(ROWS[r].name)} aria-pressed={tool === t}
+                onclick={() => choose(t)}>
+                <canvas use:thumb={{ row: t === "flock" ? "flock" : r, s: 40, v: spritesVersion }} class="h-10 w-10 rounded"></canvas>
+                {#if t === "flock"}<span class="absolute right-0 bottom-0 rounded-full bg-white/90 text-grass">{@render icon("many")}</span>{/if}
+              </button>
+            {/each}
+          {/each}
+        </div>
+        <p class="px-2 pb-1 text-xs text-ink/70">{g.rows.includes(currentRow) ? (tool === "flock" ? te("r_flock") : te(ROWS[currentRow].name)) : te("touchAnimal")}</p>
+      {:else if open}
+        <div class="space-y-0.5 p-1">
+          {#each g.rows as r (r)}
+            {@const R = ROWS[r]}
+            {@const pair = R.tools.length === 2}
+            <div class="flex items-stretch gap-1 rounded-lg {currentRow === r ? 'bg-grass/15 ring-2 ring-grass' : 'bg-white/60'}" data-row={r}>
+              <button class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left font-bold" data-tool={pair ? undefined : R.tools[0]}
+                title={pair ? `${te(R.name)}: ${te(variantKey(rowState[r].last))}` : te(R.name)} onclick={() => choose(rowState[r].last)}>
+                <canvas use:thumb={{ row: r, s: 36, v: spritesVersion }} class="h-9 w-9 shrink-0 rounded"></canvas>
+                <span class="leading-tight">{te(R.name)}</span>
+              </button>
+              {#if pair}
+                <span class="flex shrink-0 overflow-hidden rounded-lg border border-grass/30">
+                  {#each R.tools as t (t)}
+                    <button class="flex w-10 items-center justify-center {tool === t ? 'bg-grass text-white' : 'text-grass'}" data-tool={t}
+                      title="{te(R.name)}: {te(variantKey(t))}" aria-label="{te(R.name)}: {te(variantKey(t))}" aria-pressed={tool === t} onclick={() => choose(t)}>
+                      {@render icon(TOOLS[t].variant ?? "one")}</button>
+                  {/each}
+                </span>
+              {/if}
+            </div>
+          {/each}
         </div>
       {/if}
-      <div class="min-w-0 flex-1">
-        <h2 class="font-black leading-tight text-grass">{info.name}</h2>
-        {#if info.tag}<p class="text-xs text-ink/70">{info.tag}</p>{/if}
-        {#if info.size}<p class="text-xs tabular-nums text-ink/70">{info.size}</p>{/if}
-        {#if info.key}<p class="mt-0.5 text-xs text-ink/70">{te("keyLabel")} <kbd class="rounded border border-ink/25 bg-white px-1 text-[10px]">{info.key}</kbd></p>{/if}
-      </div>
     </div>
-    <div>
-      <p class="text-[11px] font-bold uppercase tracking-wide text-ink/60">{te("howTo")}</p>
-      <p class="text-xs">{info.how}</p>
-    </div>
-    {#if info.game.length}
-      <div>
-        <p class="text-[11px] font-bold uppercase tracking-wide text-ink/60">{te("inGame")}</p>
-        {#each info.game as g (g)}<p class="text-xs">{g}</p>{/each}
-      </div>
-    {/if}
-    {#if tool === "stream"}
-      <label class="block text-xs">{te("strength")}
-        <select class={sel} bind:value={streamType}>
-          {#each ["1", "2", "3"] as s (s)}<option value={s}>{te(`strength${s}` as EditorTextKey)}</option>{/each}
-        </select></label>
-    {:else if tool === "bridge"}
-      <label class="block text-xs">{te("bridgeWidth")}
-        <input class="w-full rounded border border-grass/40 bg-white px-1.5 py-0.5 text-sm tabular-nums" type="number" min="24" max="160" bind:value={bridgeWidth} /></label>
-    {/if}
-    {#if drafting}
-      <button class="rounded border border-grass px-2 py-0.5 font-bold text-grass" onclick={onFinishDraft}>OK (Enter)</button>
-    {/if}
-  </div>
+  {/each}
 </nav>

@@ -1,15 +1,17 @@
 <script lang="ts">
   // Receives levels with the camera: the QR code of a link, or the sequence
-  // of QR codes shown by "Share" on another screen, read in any order.
+  // of QR codes shown by "Share" on another screen, read in any order. The
+  // codes of the previous editor (links #l/, frames IF2) are read too and
+  // converted (share.ts).
   import { onDestroy, onMount } from "svelte";
-  import { FrameCollector, LevelError, decodeLevelLink, type Catalog, type Level } from "@iflok/engine";
+  import { LevelError, modern } from "@iflok/engine";
   import { qrReader } from "./qr.ts";
+  import { AnyFrameCollector, decodeAnyLink } from "./share.ts";
   import { errorText, te } from "./texts.ts";
 
-  let { catalog, onLevels, onClose }: {
-    catalog: Catalog;
+  let { onLevels, onClose }: {
     /** the levels received, with a text that tells the same sending again */
-    onLevels: (levels: Level[], source: string) => void;
+    onLevels: (levels: modern.ModernLevel[], source: string) => void;
     onClose: () => void;
   } = $props();
 
@@ -20,7 +22,7 @@
   let have = $state<boolean[]>([]);
   let busy = false;
   let stopped = false;
-  const collector = new FrameCollector();
+  const collector = new AnyFrameCollector();
 
   onMount(() => {
     dialog.showModal();
@@ -64,30 +66,32 @@
 
   async function handle(text: string) {
     if (stopped) return;
-    const at = text.indexOf("#l/");
+    const at = Math.max(text.indexOf("#m/"), text.indexOf("#l/"));
     if (at >= 0) {
-      const code = text.slice(at + 3);
+      const route = text.slice(at + 1);
       try {
-        finish([await decodeLevelLink(code, catalog)], code);
+        finish([await decodeAnyLink(route)], route.replace("/", ":"));
       } catch (e) {
-        error = errorText(e instanceof LevelError ? e.code : "badLink");
+        error = failure(e);
       }
       return;
     }
     if (!collector.add(text)) return;
     error = "";
-    have = collector.progress.have;
+    have = collector.have;
     if (!collector.complete) return;
     try {
-      finish(await collector.levels(catalog), `qr:${collector.checksum}`);
+      finish(await collector.levels(), `qr:${collector.checksum}`);
     } catch (e) {
       // the collector starts over: the next loop of the codes reads them again
-      have = collector.progress.have;
-      error = errorText(e instanceof LevelError ? e.code : "badLink");
+      have = collector.have;
+      error = failure(e);
     }
   }
 
-  function finish(levels: Level[], source: string) {
+  const failure = (e: unknown) => errorText(e instanceof modern.ModernLevelError ? "newer" : e instanceof LevelError ? e.code : "badLink");
+
+  function finish(levels: modern.ModernLevel[], source: string) {
     stop();
     onLevels(levels, source);
     dialog.close();
