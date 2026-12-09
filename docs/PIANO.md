@@ -396,6 +396,9 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 65 | Montone: raggio 12 in un riquadro di 32 punti, come nei dati del 2010. |
 | 66 | Larghezza di passaggio per animale (09/12/2026): ogni animale ha la sua (2 × raggio + 6, arrotondata a 10: 30 per pecore, agnelli e cane, 60 per le mucche). Le capsule che chiudono varchi e sacche portano la larghezza del varco chiuso, e un animale le sente solo se il varco è più stretto del suo passaggio: in un bosco le pecore passano tra tronchi a 40 punti, le mucche no, e nessuna si incastra. Precisa D50. |
 | 67 | Recinto messo trascinando: la lunghezza dà la grandezza, la direzione l'entrata; la larghezza dell'entrata si regola con una maniglia, mai sotto il passaggio. |
+| 84 | Editor: strumento per l'osso (bonus), nel prossimo giro. |
+| 86 | Recinti delle copie del 2010 senza staccionata: anello rosso tratteggiato. |
+| 92 | Nuovo livello (09/12/2026): si parte da un prato vuoto e si sceglie la grandezza (uno schermo 320×480 come nel 2010, due schermi in altezza o in larghezza, quattro schermi, grande 1280×1440, o su misura da 320×480 a 2048×2048); a scelta si parte con recinto, cinque pecore e cane al centro. La grandezza si cambia anche dopo, dal pannello Livello. |
 
 ## 9. Domande aperte
 
@@ -433,11 +436,7 @@ Editor nuovo, prima versione (09/12/2026):
 
 **D83.** La prova usa lo schermo 320×480 del 2010 con la sua telecamera e la mappa. Tenerlo per ora, o schermo intero e orizzontale per il moderno?
 
-**D84.** Osso (bonus): nella tavolozza non c'è. Gli ossi dei livelli convertiti restano e si vedono (punti nell'editor, animazione nella prova), ma non si spostano. Aggiungere lo strumento?
-
 **D85.** Animali in acqua: non ci sono immagini "in acqua" ad alta risoluzione; ora sono senza ombra e con il disegno normale. Va bene o servono disegni?
-
-**D86.** Recinti delle copie del 2010 (senza staccionata): anello rosso tratteggiato. Va bene?
 
 **D87.** Nuovo aspetto e nuova forma: niente fantasma dell'ingombro di prima e niente misura dello scostamento, che c'erano nella pagina di prova. Servono?
 

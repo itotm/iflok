@@ -14,6 +14,7 @@
   import ScanDialog from "./ScanDialog.svelte";
   import { deleteLevel, listLevels, migrateOldLevels, persistent, putLevel, type SavedLevel } from "./store.ts";
   import { decodeAnyLink, readAnyPackFile } from "./share.ts";
+  import { translate } from "./edit.ts";
   import { errorText, te } from "./texts.ts";
   import { i18n } from "../i18n.svelte.ts";
 
@@ -56,8 +57,40 @@
     return levels.some((l) => l.id === level.id) ? { ...level, id: randomId() } : level;
   }
 
+  // the new-level panel: an empty meadow of the chosen size, or the starter
+  // of the first editor (a pen, five sheep, the dog) moved to its centre
+  const SIZES = [
+    { key: "sizeScreen", x: 320, y: 480 },
+    { key: "sizeTall", x: 320, y: 960 },
+    { key: "sizeWide", x: 640, y: 480 },
+    { key: "sizeBig", x: 640, y: 960 },
+    { key: "sizeHuge", x: 1280, y: 1440 },
+  ] as const;
+  let creating = $state(false);
+  let sizeChoice = $state<number>(0); // index in SIZES, or -1 for custom
+  let customX = $state(800);
+  let customY = $state(800);
+  let starter = $state(false);
+
   function create() {
-    const s = save(modern.newModernLevel(te("newLevelName")));
+    const L = modern.MODERN_LIMITS;
+    const pick = sizeChoice >= 0 ? SIZES[sizeChoice] : null;
+    const clampSide = (v: number, min: number) => Math.round(Math.min(L.maxSide, Math.max(min, Number.isFinite(v) ? v : min)));
+    const x = pick ? pick.x : clampSide(customX, L.minWidth);
+    const y = pick ? pick.y : clampSide(customY, L.minHeight);
+    const base = modern.newModernLevel(te("newLevelName"));
+    let level: ModernLevel;
+    if (starter) {
+      // newModernLevel lays its starter out on one 320×480 screen
+      const dx = (x - base.size.x) / 2;
+      const dy = (y - base.size.y) / 2;
+      level = { ...base, size: { x, y } };
+      for (const e of base.elements) level = translate(level, { t: "el", id: e.id }, dx, dy);
+      for (let i = 0; i < base.animals.length; i++) level = translate(level, { t: "animal", i }, dx, dy);
+      for (let i = 0; i < base.dogs.length; i++) level = translate(level, { t: "dog", i }, dx, dy);
+    } else level = { ...base, size: { x, y }, elements: [], animals: [], dogs: [], bonuses: [] };
+    const s = save(level);
+    creating = false;
     go(`editor/${s.id}`);
   }
 
@@ -161,7 +194,7 @@
     {/if}
 
     <div class="flex flex-wrap items-center gap-2">
-      <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={create}>+ {te("newLevel")}</button>
+      <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={() => (creating = !creating)} aria-expanded={creating}>+ {te("newLevel")}</button>
       <select class="rounded-lg border-2 border-grass bg-white px-2 py-2 font-bold text-grass" aria-label={te("copyClassic")}
         onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copyClassic(n); }}>
         <option value="">{te("copyClassic")}…</option>
@@ -177,6 +210,39 @@
         <button class="rounded-lg px-3 py-2 font-bold text-grass underline" onclick={exportAll}>{te("exportAll")}</button>
       {/if}
     </div>
+
+    {#if creating}
+      <form class="space-y-3 rounded-lg border-2 border-grass bg-white/70 p-3" aria-label={te("newLevelTitle")} novalidate
+        onsubmit={(e) => { e.preventDefault(); create(); }}>
+        <fieldset class="space-y-1">
+          <legend class="font-black text-grass">{te("newSize")}</legend>
+          {#each SIZES as s, i (s.key)}
+            <label class="flex items-center gap-2 py-0.5">
+              <input type="radio" name="size" class="h-5 w-5 accent-grass" checked={sizeChoice === i} onchange={() => (sizeChoice = i)} />
+              <span>{te(s.key)} <span class="text-sm text-ink/60">{s.x}×{s.y}</span></span>
+            </label>
+          {/each}
+          <label class="flex flex-wrap items-center gap-2 py-0.5">
+            <input type="radio" name="size" class="h-5 w-5 accent-grass" checked={sizeChoice === -1} onchange={() => (sizeChoice = -1)} />
+            <span>{te("sizeCustom")}</span>
+            <input type="number" class="w-24 rounded border border-grass/40 bg-white px-2 py-1" aria-label={te("width")} step="10"
+              min={modern.MODERN_LIMITS.minWidth} max={modern.MODERN_LIMITS.maxSide} bind:value={customX} onfocus={() => (sizeChoice = -1)} />
+            <span>×</span>
+            <input type="number" class="w-24 rounded border border-grass/40 bg-white px-2 py-1" aria-label={te("height")} step="10"
+              min={modern.MODERN_LIMITS.minHeight} max={modern.MODERN_LIMITS.maxSide} bind:value={customY} onfocus={() => (sizeChoice = -1)} />
+          </label>
+          <p class="text-xs text-ink/70">{te("meadowHelp", modern.MODERN_LIMITS.minWidth, modern.MODERN_LIMITS.minHeight, modern.MODERN_LIMITS.maxSide)}</p>
+        </fieldset>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="h-5 w-5 accent-grass" bind:checked={starter} />
+          <span>{te("newStarter")}</span>
+        </label>
+        <div class="flex gap-2">
+          <button type="submit" class="rounded-lg bg-grass px-4 py-2 font-bold text-white">{te("createLevel")}</button>
+          <button type="button" class="rounded-lg border-2 border-grass px-3 py-2 font-bold text-grass" onclick={() => (creating = false)}>{te("cancelNew")}</button>
+        </div>
+      </form>
+    {/if}
 
     {#if message}
       <p class="rounded-lg p-3 text-sm {message.error ? 'bg-barn/15 text-barn' : 'bg-grass/15'}" role="status">{message.text}</p>
