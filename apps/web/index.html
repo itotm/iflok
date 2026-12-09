@@ -8,13 +8,15 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="iFlok" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- no apple-mobile-web-app-status-bar-style: black-translucent put the page under the status bar, which iOS 26 blurs -->
     <link rel="icon" href="./classic/site/icon-128.png" type="image/png" />
     <link rel="apple-touch-icon" href="./classic/site/apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>iFlok</title>
   </head>
   <body>
+    <!-- gives its colour to the status bar of the app installed on iPhone and iPad; see .status-band -->
+    <div class="status-band" aria-hidden="true"></div>
     <div id="app"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

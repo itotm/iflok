@@ -101,6 +101,7 @@
     audio.playMusic(level.sounds.background);
     goldDone = false;
     phase = "playing";
+    tilt?.calibrate();
     clock.reset();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
@@ -146,6 +147,7 @@
   function resume() {
     phase = "playing";
     audio.resumeMusic();
+    tilt?.calibrate();
     clock.reset();
     raf = requestAnimationFrame(loop);
   }
@@ -207,7 +209,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={(e) => keys.delete(e.key)} onblur={() => keys.clear()} />
 
-<div class="game-screen fixed inset-0 z-50 flex touch-none items-center justify-center bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
+<div class="game-screen fixed inset-x-0 bottom-0 z-50 flex touch-none items-center justify-center bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
   role="dialog" aria-modal="true" aria-label={level.name}>
   <div class="relative overflow-hidden bg-[rgb(46,109,54)] shadow-2xl" style="width: {DISPLAY.width * scale}px; height: {DISPLAY.height * scale}px">
     <canvas bind:this={canvas} class="absolute inset-0 block h-full w-full touch-none"
@@ -222,6 +224,15 @@
     {#if phase === "playing"}
       <button class="absolute right-2 bottom-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-lg font-black text-white"
         onclick={pause} aria-label={te("pause")}>❚❚</button>
+      {#if control === "tilt"}
+        <!-- the way the device is held now becomes the neutral position of the tilt -->
+        <button class="absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white"
+          onclick={() => tilt?.calibrate()} aria-label={te("tiltCentre")} title={te("tiltCentre")}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="6" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+      {/if}
     {/if}
 
     {#if phase !== "playing" && phase !== "loading"}

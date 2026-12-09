@@ -92,6 +92,7 @@
     audio.stopSounds();
     audio.playMusic(level.sounds.background);
     void keepAwake();
+    tilt?.calibrate();
     clock.reset();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
@@ -163,6 +164,7 @@
     later(MENU.duration, () => {
       phase = "playing";
       audio.resumeMusic();
+      tilt?.calibrate();
       clock.reset();
       raf = requestAnimationFrame(loop);
     });
@@ -281,6 +283,16 @@
     <button class="absolute flex items-center justify-center transition-opacity duration-250 {pauseHidden ? 'pointer-events-none opacity-0' : ''}"
       style={frame(270, 430, 50, 50)} disabled={pauseHidden} onclick={pause} aria-label="Pause">
       <img src={imageUrl("pause")} alt="" draggable="false" style="width: {SIZE.pause[0]}px; height: {SIZE.pause[1]}px" />
+    </button>
+  {/if}
+
+  {#if tilt && phase === "playing"}
+    <!-- not in the 2010 app: the way the device is held now becomes the neutral position of the tilt -->
+    <button class="absolute flex items-center justify-center rounded-full bg-black/35 text-white" style={frame(284, 6, 30, 30)}
+      onclick={() => tilt.calibrate()} aria-label={i18n.t("tiltCentre")} title={i18n.t("tiltCentre")}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="6" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      </svg>
     </button>
   {/if}
 

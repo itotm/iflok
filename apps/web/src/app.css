@@ -78,3 +78,37 @@ body:has(.game-screen) {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* below the status bar, where an installed app is still laid out under it */
+.game-screen {
+  top: env(safe-area-inset-top, 0px);
+}
+
+/* The app installed on the Home Screen of an iPhone or iPad: from iOS 26 the
+   system blurs the top of the page under the status bar, unless a fixed
+   element with a plain colour lies on the top edge (nearly as wide as the
+   page, taller than 10px). The band gives the colour and draws nothing: with
+   no text in it, a background clipped to the text is empty. */
+.status-band {
+  display: none;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  @supports (-webkit-touch-callout: none) {
+    .status-band {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 2147483647;
+      height: max(env(safe-area-inset-top, 0px), 12px);
+      background-color: var(--color-paper);
+      -webkit-background-clip: text;
+      background-clip: text;
+      pointer-events: none;
+    }
+
+    body:has(.game-screen) .status-band {
+      background-color: var(--color-grass-dark);
+    }
+  }
+}
