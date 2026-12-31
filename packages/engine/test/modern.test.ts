@@ -288,8 +288,10 @@ test("the 40 classic levels convert 1:1", () => {
     const { level, report } = modern.convertClassicLevel(l, catalog);
     assert.deepEqual(modern.sanitizeModernLevel(JSON.parse(JSON.stringify(level))), level, `level ${l.number}: not clean`);
     for (const n of report.notes.filter((n) => n.kind === "dropped")) {
-      assert.ok(["segment of zero length", "animated decoration (windmill)"].includes(n.what), `level ${l.number}: dropped ${n.what}`);
+      assert.equal(n.what, "segment of zero length", `level ${l.number}: dropped ${n.what}`);
     }
+    const mills = level.elements.filter((e) => e.kind === "mill").map((e) => e.p);
+    assert.deepEqual(mills, l.number === 40 ? [{ x: 445, y: 216, r: 70.1, rot: 0, exact: true }] : [], `level ${l.number}: windmills`);
     const scene = modern.buildScene(level, catalog);
     const f = scene.footprint;
     // every segment and circle of 2010 is one capsule, with the same points (to the tenth)
@@ -348,4 +350,104 @@ test("the checks of a modern level", () => {
   const unreachable = issues.filter((i) => i.code === "unreachable");
   assert.deepEqual(unreachable.map((i) => i.kind), ["donkey"]);
   assert.ok(!issues.some((i) => i.code === "dogUnreachable"));
+});
+
+// ---------------------------------------------------------------- the defects of 2010 corrected (section 10 of the plan)
+
+const field = (o: Partial<modern.ModernLevel>): modern.ModernLevel => ({
+  ...modern.newModernLevel("defects"), size: { x: 1200, y: 1200 }, timeForGold: [900, 900, 900], elements: [], animals: [], dogs: [], bonuses: [], ...o,
+});
+const element = (id: number, kind: modern.ElementKind, p: Record<string, unknown>) => ({ id, kind, shape: 5, look: 5, p: modern.cleanParams(kind, p) }) as modern.Element;
+const finger = (w: modern.ModernWorld, x: number, y: number) => ({ pressed: true, screen: { x: x + w.offset.x, y: y + w.offset.y } });
+const rest = { pressed: false };
+
+test("A1: animals stay in the pen when left alone, and a dog inside drives them out", () => {
+  const spots = [[-20, -20], [20, -20], [0, 10], [-25, 15], [25, 15]];
+  for (const d of [1, 2, 3] as const) {
+    let stay = 0;
+    let out = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      for (const inside of [true, false]) {
+        const level = field({
+          elements: [element(1, "pen", { x: 600, y: 600, r: 80, a: 1.571, o: 54 })],
+          animals: [...spots.map(([x, y]) => ({ kind: "sheep" as const, x: 600 + x, y: 600 + y, a: 0 })), { kind: "sheep", x: 100, y: 1100, a: 0 }],
+          dogs: [inside ? { x: 600, y: 550, a: 0 } : { x: 100, y: 100, a: 0 }],
+        });
+        const w = new modern.ModernWorld(level, catalog, d, "touch", seed);
+        for (let i = 0; i < 300; i++) w.step(inside ? finger(w, 600 + 45 * Math.cos(i / 12 - 1.57), 580 + 45 * Math.sin(i / 12 - 1.57)) : rest);
+        const n = w.sheep.slice(0, 5).filter((s) => s.inObjective).length;
+        if (inside) out += 5 - n;
+        else stay += n;
+      }
+    }
+    assert.ok(stay >= 16, `difficulty ${d}: only ${stay} of 20 stay`);
+    assert.ok(out >= 14, `difficulty ${d}: only ${out} of 20 go out`);
+  }
+});
+
+test("A2: an animal alone does not walk in circles", () => {
+  let turns = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const w = new modern.ModernWorld(field({ animals: [{ kind: "sheep", x: 600, y: 600, a: 0 }], dogs: [{ x: 50, y: 50, a: 0 }] }), catalog, 2, "touch", seed);
+    let sum = 0;
+    for (let i = 0; i < 900; i++) {
+      const before = w.sheep[0].orientation;
+      w.step(rest);
+      const d = w.sheep[0].orientation - before;
+      sum += Math.atan2(Math.sin(d), Math.cos(d));
+    }
+    turns += Math.abs(sum) / (2 * Math.PI) / 20;
+  }
+  assert.ok(turns < 1.2, `${turns} turns in 30 s`);
+});
+
+test("A4: a sheep and a cow side by side move apart", () => {
+  const w = new modern.ModernWorld(field({ animals: [{ kind: "cow", x: 600, y: 600, a: 0 }, { kind: "sheep", x: 640, y: 600, a: 3.14 }], dogs: [{ x: 50, y: 50, a: 0 }] }), catalog, 2, "touch", 3);
+  const gap = () => Math.hypot(w.sheep[0].position.x - w.sheep[1].position.x, w.sheep[0].position.y - w.sheep[1].position.y) - w.sheep[0].r - w.sheep[1].r;
+  for (let i = 0; i < 90; i++) w.step(rest);
+  assert.ok(gap() > 10, `still ${gap()} apart`);
+});
+
+test("A5: a dog left still next to a wall stays there", () => {
+  const w = new modern.ModernWorld(field({
+    elements: [element(1, "wall", { pts: [{ x: 300, y: 600 }, { x: 900, y: 600 }], sharp: true })],
+    animals: [{ kind: "sheep", x: 100, y: 1100, a: 0 }], dogs: [{ x: 600, y: 579, a: 0 }],
+  }), catalog, 2, "touch", 1);
+  for (let i = 0; i < 60; i++) w.step(rest);
+  assert.deepEqual(w.dogs[0].position, { x: 600, y: 579 });
+});
+
+test("B4 and B7: the dog takes the bone by touching it, and the last step can win", () => {
+  const w = new modern.ModernWorld(field({
+    elements: [element(1, "pen", { x: 600, y: 600, r: 80, a: 1.571, o: 54 })],
+    animals: [{ kind: "sheep", x: 600, y: 600, a: 0 }, { kind: "sheep", x: 900, y: 900, a: 0 }],
+    dogs: [{ x: 100, y: 100, a: 0 }], bonuses: [{ points: Array.from({ length: 5 }, () => ({ x: 125, y: 100 })) }],
+  }), catalog, 2, "touch", 1);
+  const limit = w.timeLimit;
+  Object.assign(w.bonuses[0], { active: true, position: { x: 125, y: 100 } });
+  w.step(rest);
+  assert.equal(w.timeLimit, limit + 60);
+  w.sheep[1].position = { x: 600, y: 570 };
+  w.timeLimit = w.seconds + 1 / 30;
+  w.step(rest);
+  assert.equal(w.outcome, "success");
+});
+
+test("the view changes only the camera, which never shows past the edge", () => {
+  const level = busyLevel();
+  const scene = modern.buildScene(level, catalog);
+  const small = new modern.ModernWorld(level, catalog, 2, "touch", 5, { scene });
+  const wide = new modern.ModernWorld(level, catalog, 2, "touch", 5, { scene, view: { x: 700, y: 330 } });
+  for (let i = 0; i < 300; i++) {
+    const p = { x: level.size.x * (0.5 + 0.45 * Math.sin(i / 40)), y: level.size.y * (0.5 + 0.45 * Math.cos(i / 55)) };
+    for (const w of [small, wide]) {
+      w.step(finger(w, p.x, p.y));
+      for (const k of ["x", "y"] as const) {
+        if (w.size[k] <= w.view[k]) assert.equal(w.offset[k], (w.view[k] - w.size[k]) / 2);
+        else assert.ok(w.offset[k] <= 0 && w.offset[k] >= w.view[k] - w.size[k]);
+      }
+    }
+  }
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6);
+  small.sheep.forEach((s, i) => { near(s.position.x, wide.sheep[i].position.x); near(s.position.y, wide.sheep[i].position.y); });
 });

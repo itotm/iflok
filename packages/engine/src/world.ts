@@ -222,6 +222,8 @@ export class World {
   outcome: Outcome = "playing";
 
   protected border: { exponent: number; multiplier: number; effectDistance: number };
+  /** the modern version looks at the pens before the time: arriving on the last step wins */
+  protected pensFirst = false;
   protected inMud = false;
   protected near = { p2: false };
   protected field = { weight: 0, angle: 0 };
@@ -309,6 +311,10 @@ export class World {
     this.verifyObjectives();
 
     // GlView.doCycle: time first, then the pens
+    if (this.pensFirst && this.objectivesReached) {
+      this.outcome = "success";
+      return sounds;
+    }
     if (this.timeLeft < 10) sounds.push({ sound: this.level.style.sounds.timer, actor: -1 });
     if (this.timeLeft <= 0) {
       this.outcome = "fail";
@@ -430,6 +436,16 @@ export class World {
     };
     dog.orientation = direction;
     if (this.gateIntersection(dog.position, dog.proposedPosition)) dog.proposedUpper = !dog.upper;
+  }
+
+  /** the random part of a movement, centred on 0 (almost: see defect A2 in the plan) */
+  protected noise(sigma: number): number {
+    return pseudoGaussian(this.rng, sigma);
+  }
+
+  /** square of the distance a dog takes a bone from; 2010 added 25 to the squared radius (defect B4) */
+  protected bonusSquareReach(dog: Dog): number {
+    return dog.squareR + 25;
   }
 
   /** speed multiplier of the mud the actor stands in (1 = none); also sets `underwater` and `inMud` */
@@ -609,7 +625,7 @@ export class World {
     if (s.positionRejected) {
       const p = s.p;
       s.directionDelta = s.proposedOrientation - s.orientation
-        + randomDirection(this.rng, p.orientationVariance, p.orientationSaturation)
+        + this.noise(p.orientationVariance) * p.orientationSaturation
         + s.lastDirectionDelta * p.orientationSpeedMultiplier;
       s.orientation += sign(s.directionDelta) * satThreshold(p.orientationThreshold, p.orientationSaturation, Math.abs(s.directionDelta));
       s.proposedPosition = s.position;
@@ -632,7 +648,7 @@ export class World {
       dog.upper = dog.proposedUpper;
     }
     for (const b of this.bonuses) {
-      if (b.active && dog.upper === b.upper && squareModulus(dog.position, b.position) <= dog.squareR + 25) {
+      if (b.active && dog.upper === b.upper && squareModulus(dog.position, b.position) <= this.bonusSquareReach(dog)) {
         b.active = false;
         b.used = true;
         this.timeLimit += 60;
@@ -728,7 +744,7 @@ export class World {
   }
 
   /** camera that follows the dog, with margins and a maximum speed (Level.updateOffset) */
-  private updateOffset(): void {
+  protected updateOffset(): void {
     if (this.dogs.length === 0) return;
     const w = DISPLAY.width;
     const h = DISPLAY.height;

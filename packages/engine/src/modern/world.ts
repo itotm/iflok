@@ -28,13 +28,32 @@
 //   capsules, the current and the mud are on the lower layer)
 // - animals start with their heading; the wolf stands still (D64)
 //
+// The defects of 2010 it corrects (section 10 of the plan):
+//
+// - A1: the pull towards the centre of the pen is weak enough for a dog
+//   close by to drive the animals out again
+// - A2: the random turns are centred on 0, so nobody walks in circles
+// - A3: collisions slide (above)
+// - A4: cows and the rest of the flock keep away from each other
+// - A5: the scenery does not push the dog, it only stops it: left still next
+//   to a wall it stays there
+// - A7: the pull of the food has a limit
+// - B4: the bone is taken when the dog touches its picture
+// - B7: the pens are checked before the time
+//
+// A6 stays as it was on purpose: the dog goes right under the finger, which
+// hides it but steers it more precisely.
+//
+// The camera shows a view of any size (the whole screen, landscape too)
+// instead of the 320×480 of 2010.
+//
 // Everything that moves the animals uses only + - * / sqrt and detmath.
 
 import type { Catalog, Difficulty, Level, Point } from "../level.ts";
 import { pow, sc, sincos, atan2, log, powLog } from "../detmath.ts";
-import { World, Dog, Sheep, type Actor, type ControlType, type SoundEvent } from "../world.ts";
+import { DISPLAY, World, Dog, Sheep, type Actor, type ControlType, type SoundEvent } from "../world.ts";
 import {
-  angleNormalize, atan2P, isIntersectionCC, modulusV, pseudoGaussian, randomDirection, sat, satMin, satMinDelta,
+  angleNormalize, atan2P, isIntersectionCC, modulusV, sat, satMin, satMinDelta,
   satThreshold, sign, simpleDistance, square, squareModulus,
 } from "../math.ts";
 import { BONUS_DEFAULTS, CLASSIC_STYLE } from "../userlevel.ts";
@@ -45,7 +64,21 @@ import { passWidthFor } from "./rules.ts";
 import type { Zone } from "./footprint.ts";
 import { segSeg } from "./geom.ts";
 
-const DOG_SATURATION = 4;
+/** the pull towards the centre of a pen near its edge, per difficulty: a dog pushes harder from about 50, 60 and 80 points (A1) */
+const PEN_PULL = [120, 60, 30] as const;
+/** the same with no dog around: strong, or the animals wander out by themselves (measured: with less than 300 up to half of them) */
+const PEN_REST = 1000;
+/** square of the distance a dog frightens the animals from (its effect distance in 2010, 120 points) */
+const DOG_AWAY = 120 * 120;
+/** the food pulls no harder than from this distance (A7) */
+const FOOD_NEAR = 5;
+/** how much cows give way to the flock, against how much the flock gives way to them (A4) */
+const COW_YIELD = 0.3;
+/** radius of the bone: the picture is 32 points wide (B4) */
+const BONE_RADIUS = 16;
+/** the camera: how much of the view the dog keeps from the edges, and the longest movement in a step */
+const VIEW_MARGIN = 0.32;
+const VIEW_SPEED = 12;
 export const GRID_CELL = 64;
 /** beyond its radius, how far a capsule can matter: the field range (50), an animal (25) and a fast step (30), with margin */
 const GRID_REACH = 60;
@@ -75,6 +108,8 @@ interface ZoneItem {
 export interface ModernWorldOptions {
   /** the scene already built for this level (buildScene); built here when missing */
   scene?: Scene;
+  /** size of what the screen shows, in points; the 2010 screen when missing. It moves only the camera */
+  view?: Point;
   /** false: walk every capsule instead of the grid (same results, for tests) */
   grid?: boolean;
 }
@@ -82,9 +117,6 @@ export interface ModernWorldOptions {
 /** the classic Level the World constructor reads: animals, pens, food, streams, gates, bones; no static obstacle */
 function engineLevel(level: ModernLevel, scene: Scene, sliderType: (strength: number, effect: number) => string): Level {
   const f = scene.footprint;
-  const dog = level.dogs[0];
-  const ox = dog ? sat(320 - level.size.x, 0, 160 - dog.x) : 0;
-  const oy = dog ? sat(480 - level.size.y, 0, 240 - dog.y) : 0;
   const sliders: Level["sliders"] = [];
   for (const s of f.streams) {
     const type = sliderType(s.strength, s.effectDistance);
@@ -99,7 +131,7 @@ function engineLevel(level: ModernLevel, scene: Scene, sliderType: (strength: nu
     number: 0,
     name: level.name,
     size: { ...level.size },
-    offset: { x: ox, y: oy },
+    offset: { x: 0, y: 0 }, // placed by setView
     images: { background: "", top: "" },
     sounds: { background: level.music },
     timeForGold: [...level.timeForGold],
@@ -152,6 +184,8 @@ function edgeDistance(x: number, y: number, pts: Point[]): number {
 export class ModernWorld extends World {
   readonly modern: ModernLevel;
   readonly scene: Scene;
+  /** what the screen shows, in points */
+  view: Point = { x: DISPLAY.width, y: DISPLAY.height };
   /** the kind of each animal of `sheep`, same index */
   readonly kinds: AnimalKind[];
   protected caps: Cap[] = [];
@@ -223,8 +257,56 @@ export class ModernWorld extends World {
         this.zones.push({ zone: z, x0, y0, x1, y1, underwater: z.kind === "pond" });
       }
     }
+    this.pensFirst = true;
+    this.setView(opts.view ?? this.view);
     this.all = Int32Array.from(this.caps.map((_, i) => i));
     this.buildGrid();
+  }
+
+  /** a new size of the view (the window changed, the phone was turned): the camera goes straight to the dog */
+  setView(view: Point): void {
+    this.view = { x: view.x, y: view.y };
+    const d = this.dogs[0];
+    this.offset = {
+      x: this.keepIn(d ? this.view.x / 2 - d.position.x : 0, this.view.x, this.size.x),
+      y: this.keepIn(d ? this.view.y / 2 - d.position.y : 0, this.view.y, this.size.y),
+    };
+  }
+
+  /** the camera never shows what is past the edge of the level; a side smaller than the view stays in the middle */
+  private keepIn(offset: number, view: number, size: number): number {
+    return size <= view ? (view - size) / 2 : sat(view - size, 0, offset);
+  }
+
+  /** the camera follows the dog when it gets near the edge of the view, slowing down as it arrives */
+  protected override updateOffset(): void {
+    const n = this.dogs.length;
+    if (n === 0) return;
+    let x = 0;
+    let y = 0;
+    for (const d of this.dogs) {
+      x += d.position.x / n;
+      y += d.position.y / n;
+    }
+    const follow = (o: number, p: number, view: number, size: number): number => {
+      const m = view * VIEW_MARGIN;
+      const want = this.keepIn(sat(m - p, view - m - p, o), view, size);
+      const d = want - o;
+      return Math.abs(d) < 0.5 ? want : o + sat(-VIEW_SPEED, VIEW_SPEED, d * 0.5);
+    };
+    this.offset = { x: follow(this.offset.x, x, this.view.x, this.size.x), y: follow(this.offset.y, y, this.view.y, this.size.y) };
+  }
+
+  /** A2: a whole number of draws, divided by that number, so the mean is 0 */
+  protected override noise(sigma: number): number {
+    const n = Math.max(1, Math.round(sigma));
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += this.rng.next();
+    return sum / n - 0.5;
+  }
+
+  protected override bonusSquareReach(dog: Dog): number {
+    return square(dog.r + BONE_RADIUS);
   }
 
   /** the passable width of an actor (D66) */
@@ -286,7 +368,7 @@ export class ModernWorld extends World {
    * nearest capsule. The capsules are sorted by element, so a change of
    * group closes the previous one
    */
-  private obstaclePush(a: Actor, mul: number, dog: boolean, acc: { x: number; y: number }): void {
+  private obstaclePush(a: Actor, mul: number, acc: { x: number; y: number }): void {
     const list = this.cellList(a.position);
     const w = this.passOf[a.index];
     const f = this.obstacleField;
@@ -305,13 +387,8 @@ export class ModernWorld extends World {
           const weight = f.multiplier / pow(satMinDelta(best - a.r), f.exponent);
           const ux = bx / bd;
           const uy = by / bd;
-          if (dog) {
-            acc.x += sat(-DOG_SATURATION, DOG_SATURATION, weight * ux);
-            acc.y += sat(-DOG_SATURATION, DOG_SATURATION, weight * uy);
-          } else {
-            acc.x += mul * weight * ux;
-            acc.y += mul * weight * uy;
-          }
+          acc.x += mul * weight * ux;
+          acc.y += mul * weight * uy;
         }
         if (!c) break;
         group = c.group;
@@ -508,12 +585,6 @@ export class ModernWorld extends World {
       deltaX = 0;
       deltaY = 0;
     }
-    const acc = this.acc;
-    acc.x = deltaX;
-    acc.y = deltaY;
-    this.obstaclePush(dog, 1, true, acc);
-    deltaX = acc.x;
-    deltaY = acc.y;
     let slideX = 0;
     let slideY = 0;
     dog.inSlider = false;
@@ -565,11 +636,10 @@ export class ModernWorld extends World {
       return;
     }
     const p = s.p;
-    const rng = this.rng;
     s.underwater = false;
 
-    const modulusRandom = pseudoGaussian(rng, p.modulusVariance) * p.randomMultiplier;
-    const directionRandom = s.orientation + randomDirection(rng, p.orientationVariance, p.orientationSaturation);
+    const modulusRandom = this.noise(p.modulusVariance) * p.randomMultiplier;
+    const directionRandom = s.orientation + this.noise(p.orientationVariance) * p.orientationSaturation;
     sincos(directionRandom);
     let deltaX = modulusRandom * sc.cos
       + (s.position.x - s.lastPosition.x) * p.speedMultiplier
@@ -609,10 +679,24 @@ export class ModernWorld extends World {
       }
     }
 
+    // a cow and any other animal keep away from each other, as from an obstacle (A4)
+    const f = this.obstacleField;
+    for (const o of this.sheep) {
+      if (o === s || !(s.movingObstacle || o.movingObstacle) || s.upper !== o.upper) continue;
+      const dx = s.position.x - o.position.x;
+      const dy = s.position.y - o.position.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const free = d - s.r - o.r;
+      if (free > f.effectDistance || d < 1e-9) continue;
+      const weight = ((s.movingObstacle ? COW_YIELD : 1) * p.obstacleMultiplier * f.multiplier) / pow(satMinDelta(free), f.exponent);
+      deltaX += (weight * dx) / d;
+      deltaY += (weight * dy) / d;
+    }
+
     const acc = this.acc;
     acc.x = deltaX;
     acc.y = deltaY;
-    this.obstaclePush(s, p.obstacleMultiplier, false, acc);
+    this.obstaclePush(s, p.obstacleMultiplier, acc);
     deltaX = acc.x;
     deltaY = acc.y;
     for (const o of this.foods) {
@@ -620,7 +704,7 @@ export class ModernWorld extends World {
       const sq = squareModulus(o.position, s.position);
       if (sq <= o.field.squareEffectDistance) {
         const direction = atan2P(o.position, s.position);
-        const weight = o.field.multiplier * satMin(0, 1 / pow((Math.sqrt(sq) - s.r - o.r), o.field.exponent));
+        const weight = o.field.multiplier * (1 / pow(satMin(FOOD_NEAR, Math.sqrt(sq) - s.r - o.r), o.field.exponent));
         sincos(direction);
         deltaX += p.foodMultiplier * weight * sc.cos;
         deltaY += p.foodMultiplier * weight * sc.sin;
@@ -631,8 +715,9 @@ export class ModernWorld extends World {
         const sq = squareModulus(o.position, s.position);
         if (sq <= o.squareR && Math.sqrt(sq) >= o.r - 3 * s.r) {
           sincos(atan2P(o.position, s.position));
-          deltaX += o.multiplier * sc.cos;
-          deltaY += o.multiplier * sc.sin;
+          const pull = s.minimumDogSquareDistance <= DOG_AWAY ? PEN_PULL[this.difficulty - 1] : PEN_REST;
+          deltaX -= pull * sc.cos;
+          deltaY -= pull * sc.sin;
         }
       }
     }

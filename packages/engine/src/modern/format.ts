@@ -157,6 +157,11 @@ export interface RoundParams extends Turnable {
   r: number;
 }
 
+/** a windmill; exact: the base is a circle of exactly r, kept as it is (the one of the 2010 level 40) */
+export interface MillParams extends RoundParams {
+  exact?: boolean;
+}
+
 /** a bridge from pts[0] to pts[1] (bank to bank), deck `w` wide; exact: rails without thickness (2010 copy) */
 export interface BridgeParams extends Turnable {
   pts: Point[];
@@ -202,7 +207,7 @@ export interface ParamsOf {
   mud: WaterParams;
   hay: HayParams;
   pen: PenParams;
-  mill: RoundParams;
+  mill: MillParams;
   bridge: BridgeParams;
   barn: RoundParams;
   well: RoundParams;
@@ -364,7 +369,7 @@ const SCHEMA: { [K in ElementKind]: FieldSpec[] } = {
   mud: [X, Y, f("r", "d", 40, 1, 400), P(), f("w", "d", 60, 10, 240), f("exact", "b", false), ROT],
   hay: [X, Y, f("r", "d", 14, 4, 48), ROT, f("food", "d", 0, 0, 200), f("solid", "b", false)],
   pen: [X, Y, f("r", "d", 80, 20, 300), f("a", "a", 1.571), f("o", "d", 54, 10, 300), f("fence", "b", true)],
-  mill: round(16, 60),
+  mill: [...round(16, 80), f("exact", "b", false)],
   bridge: [P(true), f("w", "d", 44, 16, 90), f("exact", "b", false), ROT],
   barn: round(20, 100),
   well: round(8, 40),

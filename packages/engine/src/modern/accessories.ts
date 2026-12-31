@@ -13,7 +13,7 @@
 
 import type { Point } from "../level.ts";
 import { atan2, cos, pow, sin } from "../detmath.ts";
-import type { BridgeParams, HivesParams, PumpkinsParams, RoundParams, SpanParams } from "./format.ts";
+import type { BridgeParams, HivesParams, MillParams, PumpkinsParams, RoundParams, SpanParams } from "./format.ts";
 import type { ModelBase, RawFoot } from "./foot.ts";
 import { TAU, asin, bboxPts, chaikin, clamp, closestOnSeg, dist, len, polyLen, resample, ringOf, sampler } from "./geom.ts";
 import { hsl, pickOf, rng, rr, subSeed, type Rnd } from "./random.ts";
@@ -131,7 +131,7 @@ export interface MillModel extends ModelBase {
   ext: Point[];
 }
 
-export function genMill(p: RoundParams, shape: number, look: number): MillModel {
+export function genMill(p: MillParams, shape: number, look: number): MillModel {
   const sr = rng(shape);
   const lr = rng(look);
   const R = p.r;
@@ -182,7 +182,7 @@ export function genMill(p: RoundParams, shape: number, look: number): MillModel 
   const ext = [F(-L * 1.05, roofY + roofR - L * 0.4), F(L * 1.05, roofY + roofR - L * 0.4), F(L * 1.05, roofY + roofR + L * 0.45), F(-L * 1.05, roofY + roofR + L * 0.45)];
   return {
     x: p.x, y: p.y, r: R, outline, roof, baseCol, doorQ, windows, dots, blades, ext,
-    foot: [{ t: "circle", x: p.x, y: p.y, r: R }],
+    foot: [{ t: "circle", x: p.x, y: p.y, r: R, ...(p.exact ? { exact: true } : {}) }],
     bbox: bboxPts([...ext, { x: p.x, y: p.y, r: R + 4 }]),
   };
 }

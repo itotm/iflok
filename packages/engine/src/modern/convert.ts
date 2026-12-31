@@ -279,6 +279,16 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
       if (bd > 1) notes.add("changed", "food moved onto its haystack, by 1 to 8 points");
     } else push("hay", { x: f.x, y: f.y, r: 16, food: f.r });
   }
+  // animated decorations of 2010: only the windmill of level 40, whose base is a circle (D75)
+  for (const s of level.statics) {
+    const i = circles.findIndex((c, j) => !usedCircle.has(j) && c.r <= 80 && dist(c, s) <= c.r);
+    if (i < 0) {
+      notes.add("dropped", "animated decoration (windmill) without its base");
+      continue;
+    }
+    usedCircle.add(i);
+    push("mill", { x: circles[i].x, y: circles[i].y, r: circles[i].r, exact: true });
+  }
   circles.forEach((c, i) => {
     if (usedCircle.has(i)) return;
     if (c.look === "tree" && c.r <= 40) {
@@ -318,9 +328,6 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
   // pens
   const pens = level.objectives;
   for (const o of pens) push("pen", { x: o.x, y: o.y, r: o.r, a: 1.571, o: 54, fence: false });
-
-  // animated decorations of 2010 (the windmill of level 40): no modern counterpart at the same size
-  notes.add("dropped", "animated decoration (windmill)", level.statics.length);
 
   const toward = (p: Point, fallback: number): number => {
     const pen = pens[0];
