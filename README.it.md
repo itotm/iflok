@@ -32,7 +32,7 @@ QR code.
 |---|---|
 | `packages/engine` | simulazione (porting fedele del codice del 2010), formati dei livelli (livelli classici in `levels/classic.json`; livelli dell'editor, controlli, file `.iflok` e collegamenti in `userlevel.ts` e `archive.ts`) |
 | `apps/web` | sito: Svelte 5, Tailwind CSS 4, disegno su canvas, editor dei livelli in `src/lib/editor`, disegno del paesaggio generato del moderno in `src/lib/modern` |
-| `scripts` | `import-classic.ts`: converte il database dei livelli originale e importa grafica, suoni e video dall'archivio; `import-decorations.ts`: ritaglia le decorazioni dell'editor dalle immagini dei livelli del 2010 |
+| `scripts` | `import-classic.ts`: converte il database dei livelli originale e importa grafica, suoni e video dall'archivio |
 | `docs` | piano di sviluppo |
 
 ## Come si avvia
@@ -41,8 +41,7 @@ Node.js ≥ 22.18, pnpm e Git LFS (grafica e suoni sono salvati con LFS).
 Tutto quello che serve al sito è nel repository. `pnpm import-classic`
 rigenera livelli, grafica e suoni dall'archivio del progetto Xcode originale,
 che non è pubblico (ImageMagick converte le immagini in WebP, `ffmpeg` i suoni
-e il video); `pnpm import-decorations` fa lo stesso per le decorazioni
-dell'editor. Servono solo quando cambia l'importazione.
+e il video). Serve solo quando cambia l'importazione.
 
 ```sh
 pnpm install
@@ -74,8 +73,7 @@ Il gioco del 2010 è stato fatto da Fabrizio Ferrari e Giuseppe Neri
 
 - **Codice**: GNU GPL versione 3 o successiva (vedi [LICENSE](LICENSE)).
 - **Grafica** (le immagini in `apps/web/public/classic/img`,
-  `apps/web/public/classic/site`, compreso il video della presentazione, e le
-  decorazioni ritagliate da queste in `apps/web/public/decor`):
+  `apps/web/public/classic/site`, compreso il video della presentazione):
   © Gianluca Guarini e Tiziana Pinciroli, con licenza
   [Creative Commons Attribuzione-Condividi allo stesso modo 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.it)
   (vedi [LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt)).

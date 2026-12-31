@@ -30,7 +30,7 @@ levels stay on the device; levels travel as files, links and QR codes.
 |---|---|
 | `packages/engine` | simulation (faithful port of the 2010 code), level formats (classic levels in `levels/classic.json`; editor levels, checks, `.iflok` files and links in `userlevel.ts` and `archive.ts`) |
 | `apps/web` | website: Svelte 5, Tailwind CSS 4, canvas renderer, level editor in `src/lib/editor`, drawing of the generated scenery of the modern iFlok in `src/lib/modern` |
-| `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive; `import-decorations.ts`: cuts the decorations of the editor out of the 2010 level pictures |
+| `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive |
 | `docs` | development plan |
 
 ## Running it
@@ -39,9 +39,8 @@ Node.js ≥ 22.18, pnpm and Git LFS (graphics and sounds are stored with LFS).
 Everything the site needs is in the repository.
 `pnpm import-classic` regenerates levels, graphics and sounds from the archive
 of the original Xcode project, which is not public (ImageMagick converts the
-images to WebP, `ffmpeg` the sounds and the video); `pnpm import-decorations`
-does the same for the decorations of the editor. They are only needed when
-the import changes.
+images to WebP, `ffmpeg` the sounds and the video). It is only needed when the
+import changes.
 
 ```sh
 pnpm install
@@ -73,8 +72,7 @@ and Gianluca Guarini and Tiziana Pinciroli (graphics), with sounds by
 
 - **Code**: GNU GPL version 3 or later (see [LICENSE](LICENSE)).
 - **Graphics** (the images in `apps/web/public/classic/img`,
-  `apps/web/public/classic/site`, including the presentation video, and the
-  decorations cut from them in `apps/web/public/decor`):
+  `apps/web/public/classic/site`, including the presentation video):
   © Gianluca Guarini and Tiziana Pinciroli, licensed under
   [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
   (see [LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt)).
