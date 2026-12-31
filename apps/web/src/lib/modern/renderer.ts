@@ -1,5 +1,6 @@
-// Draws a modern level being played (ModernWorld) on the 320×480 screen of
-// the 2010 game, with its camera.
+// Draws a modern level being played (ModernWorld) on the whole screen: the
+// size of what is seen, in points, is world.view (D83). A level smaller than
+// the screen stays in the middle, on a darker meadow.
 //
 // Performance: the scenery does not move, so its two layers (under and over
 // the animals) are drawn once into two offscreen canvases as large as the
@@ -9,9 +10,9 @@
 // the sails of the mills, the bone, and the 2010 indicators (timer, sheep
 // counter, arrows towards what is off screen, map of a large level).
 
-import { DISPLAY, isIntersectionSS, modern, type Actor, type Point } from "@iflok/engine";
+import { isIntersectionSS, modern, type Actor, type Point } from "@iflok/engine";
 import type { Images } from "../renderer.ts";
-import { ABOVE, BELOW, animated, drawMeadow, drawScenery } from "./draw.ts";
+import { ABOVE, BELOW, animated, drawBridgeOver, drawMeadow, drawScenery } from "./draw.ts";
 import { drawSprites, spriteOf, type SpriteItem } from "./sprites.ts";
 
 /** at most this many pixels in one cached layer (a 2048×2048 level at 2 px/pt would be 16.7 million) */
@@ -29,6 +30,9 @@ export class ModernRenderer {
   private frame = 0;
   private t = 0;
   private sails: boolean;
+  private bridges: modern.BridgeModel[];
+  /** left and top room for the notch of a phone, in points */
+  inset: Point = { x: 0, y: 0 };
 
   constructor(ctx: CanvasRenderingContext2D, images: Images, world: modern.ModernWorld) {
     this.c = ctx;
@@ -37,6 +41,7 @@ export class ModernRenderer {
     this.below = document.createElement("canvas");
     this.above = document.createElement("canvas");
     this.sails = animated(world.scene);
+    this.bridges = world.scene.models.flatMap((m) => (m.kind === "bridge" ? [m.model] : []));
     this.cache();
   }
 
@@ -72,14 +77,23 @@ export class ModernRenderer {
     const px = c.getTransform().a || 1;
     const off = { x: Math.round(w.offset.x * px) / px, y: Math.round(w.offset.y * px) / px };
     c.save();
-    c.fillStyle = "#1f4d26";
-    c.fillRect(-2, -2, DISPLAY.width + 4, DISPLAY.height + 4);
+    this.drawAround(off);
+    // nothing of the level is drawn past its edge (a crown, a shadow) where the view is larger
+    c.beginPath();
+    c.rect(off.x, off.y, w.size.x, w.size.y);
+    c.clip();
     this.copy(this.below, off);
     c.save();
     c.translate(off.x, off.y);
     this.drawBonuses();
     const items = this.actors();
-    drawSprites(c, items.filter((s) => !s.upper));
+    const over = this.bridges.filter((b) => items.some((s) => !s.upper && passesUnder(b, s)));
+    if (over.length) {
+      const under = (s: SpriteItem & { upper: boolean }) => !s.upper && over.some((b) => passesUnder(b, s));
+      drawSprites(c, items.filter(under));
+      for (const b of over) drawBridgeOver(c, b);
+      drawSprites(c, items.filter((s) => !s.upper && !under(s)));
+    } else drawSprites(c, items.filter((s) => !s.upper));
     drawSprites(c, items.filter((s) => s.upper));
     c.restore();
     this.copy(this.above, off);
@@ -89,7 +103,9 @@ export class ModernRenderer {
       drawScenery(c, w.scene, ABOVE, { onlySails: true, t: this.t });
       c.restore();
     }
+    c.restore();
 
+    c.save();
     const sheepArrow = this.images.get(w.level.style.images.sheepArrow);
     const penArrow = this.images.get(w.level.style.images.objectiveArrow);
     for (const s of w.sheep) if (!s.movingObstacle && this.offScreen(s.position, s.r)) this.drawArrow(s.position, sheepArrow);
@@ -100,10 +116,28 @@ export class ModernRenderer {
     c.restore();
   }
 
-  /** the window of a cached layer under the camera */
+  /** the meadow goes on, darker, round a level smaller than the view */
+  private drawAround(off: Point): void {
+    const { view, size } = this.world;
+    const c = this.c;
+    if (off.x <= 0 && off.y <= 0 && off.x + size.x >= view.x && off.y + size.y >= view.y) return;
+    drawMeadow(c, view.x, view.y);
+    c.fillStyle = "rgba(6,28,12,0.45)";
+    c.fillRect(0, 0, view.x, view.y);
+    c.strokeStyle = "rgba(6,28,12,0.6)";
+    c.lineWidth = 3;
+    c.strokeRect(off.x - 1.5, off.y - 1.5, size.x + 3, size.y + 3);
+  }
+
+  /** the part of a cached layer the camera sees */
   private copy(layer: HTMLCanvasElement, off: Point): void {
+    const { view, size } = this.world;
     const k = this.k;
-    this.c.drawImage(layer, -off.x * k, -off.y * k, DISPLAY.width * k, DISPLAY.height * k, 0, 0, DISPLAY.width, DISPLAY.height);
+    const x = Math.max(0, -off.x);
+    const y = Math.max(0, -off.y);
+    const w = Math.min(size.x - x, view.x);
+    const h = Math.min(size.y - y, view.y);
+    this.c.drawImage(layer, x * k, y * k, w * k, h * k, x + off.x, y + off.y, w, h);
   }
 
   private actors(): (SpriteItem & { upper: boolean })[] {
@@ -129,14 +163,13 @@ export class ModernRenderer {
   // the indicators of the 2010 game, as renderer.ts draws them
 
   private offScreen(p: Point, r: number): boolean {
-    const o = this.world.offset;
-    return p.x + r < -o.x || p.x - r > -o.x + DISPLAY.width || p.y + r < -o.y || p.y - r > -o.y + DISPLAY.height;
+    const { offset: o, view } = this.world;
+    return p.x + r < -o.x || p.x - r > -o.x + view.x || p.y + r < -o.y || p.y - r > -o.y + view.y;
   }
 
   private drawArrow(target: Point, img: HTMLImageElement | null): void {
     if (!img) return;
-    const W = DISPLAY.width;
-    const H = DISPLAY.height;
+    const { x: W, y: H } = this.world.view;
     const c0 = { x: W / 2, y: H / 2 };
     const p = { x: target.x + this.world.offset.x, y: target.y + this.world.offset.y };
     const corners = [{ x: 15, y: 15 }, { x: W - 15, y: 15 }, { x: W - 15, y: H - 15 }, { x: 15, y: H - 15 }];
@@ -154,12 +187,17 @@ export class ModernRenderer {
     }
   }
 
+  /** the timer is in the top left corner: the thumbs are at the bottom of a phone held sideways */
+  private timerAt(): Point {
+    const t = this.world.level.style.timer;
+    return { x: t.x + this.inset.x, y: t.y + this.inset.y };
+  }
+
   private drawTimer(): void {
     const w = this.world;
     const t = w.level.style.timer;
     const c = this.c;
-    const x = t.x;
-    const y = DISPLAY.height - t.y;
+    const { x, y } = this.timerAt();
     const left = w.timeLeft;
     const fraction = Math.max(0, left / w.timeLimit);
     c.save();
@@ -186,29 +224,31 @@ export class ModernRenderer {
       size = Math.max(10, (17 * 26) / width);
       c.font = `bold ${size}px ${family}`;
     }
-    c.textAlign = "left";
+    const t = this.timerAt();
+    c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillStyle = "rgba(0,0,0,0.5)";
-    c.fillText(text, 19, 450.5, 26);
+    c.fillText(text, t.x + 1, t.y + 1, 26);
     c.fillStyle = "rgba(255,255,255,0.75)";
-    c.fillText(text, 18, 449.5, 26);
+    c.fillText(text, t.x, t.y, 26);
     c.restore();
   }
 
   private drawMap(): void {
     const w = this.world;
-    const W = DISPLAY.width;
-    const H = DISPLAY.height;
+    const { x: W, y: H } = this.world.view;
     if (w.size.x <= W && w.size.y <= H) return;
     const c = this.c;
-    const x = W - w.size.x / 10 - 5;
-    const y = 5;
+    const x = W - w.size.x / 10 - 8 - this.inset.x;
+    const y = 8 + this.inset.y;
     c.save();
     c.fillStyle = "rgba(0,0,0,0.3)";
     c.fillRect(x, y, w.size.x / 10, w.size.y / 10);
     c.strokeStyle = "rgba(255,0,0,0.7)";
     c.lineWidth = 1;
-    c.strokeRect(x - w.offset.x / 10, y - w.offset.y / 10, W / 10, H / 10);
+    const vx = Math.max(0, -w.offset.x);
+    const vy = Math.max(0, -w.offset.y);
+    c.strokeRect(x + vx / 10, y + vy / 10, Math.min(W, w.size.x) / 10, Math.min(H, w.size.y) / 10);
     const dot = (p: Point, color: string, size: number) => {
       c.fillStyle = color;
       c.fillRect(x + p.x / 10 - size / 2, y + p.y / 10 - size / 2, size, size);
@@ -224,4 +264,23 @@ export class ModernRenderer {
     }
     c.restore();
   }
+}
+
+/**
+ * is an animal on the ground passing under this bridge? Seen along the
+ * bridge it is between the two ends; one that is about to step on from an
+ * end is not (it must stay over the first planks)
+ */
+function passesUnder(b: modern.BridgeModel, p: Point): boolean {
+  const [a, e, , d] = b.outline;
+  const lx = e.x - a.x;
+  const ly = e.y - a.y;
+  const wx = d.x - a.x;
+  const wy = d.y - a.y;
+  const l2 = lx * lx + ly * ly;
+  const w2 = wx * wx + wy * wy;
+  if (!l2 || !w2) return false;
+  const u = ((p.x - a.x) * lx + (p.y - a.y) * ly) / l2;
+  const v = ((p.x - a.x) * wx + (p.y - a.y) * wy) / Math.sqrt(w2);
+  return u > 0 && u < 1 && v > -32 && v < Math.sqrt(w2) + 32;
 }

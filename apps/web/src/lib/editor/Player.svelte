@@ -1,19 +1,19 @@
 <script lang="ts">
-  // Plays a modern level (ModernWorld, F5), on the 320×480 screen of the
-  // 2010 game scaled to the window, with its camera and indicators, and
+  // Plays a modern level (ModernWorld, F5) on the whole screen, better held
+  // sideways (D83), with the indicators of 2010 and
   // simple menus of the site instead of the 2010 ones. The three controls of 2010
   // (touch, d-pad, tilt) and the keyboard. In the editor, at the end of a
   // game the time can become the gold time.
   import { onMount } from "svelte";
   import {
-    DISPLAY, medalFor, modern,
+    medalFor, modern,
     type Catalog, type ControlType, type Difficulty, type Point,
   } from "@iflok/engine";
   import { Images, imageUrl } from "../renderer.ts";
   import { ModernRenderer } from "../modern/renderer.ts";
   import { sprites } from "../modern/sprites.ts";
   import { audio } from "../audio.ts";
-  import { StepClock, canvasPixelsPerPoint, isMoveKey, stepInput } from "../play.ts";
+  import { StepClock, canvasPixelsPerPoint, isMoveKey, modernView, stepInput } from "../play.ts";
   import { formatTime, progress } from "../progress.ts";
   import { load, save } from "../storage.ts";
   import { i18n } from "../i18n.svelte.ts";
@@ -40,8 +40,13 @@
   let pressed = $state(false);
   let width = $state(320);
   let height = $state(480);
-  const scale = $derived(Math.max(0.1, Math.min(width / DISPLAY.width, (height - 8) / DISPLAY.height)));
+  const fitted = $derived(modernView(width, height));
+  const scale = $derived(fitted.scale);
+  /** a phone held upright: the game works, but sideways it shows the field better */
+  const upright = $derived(height > width * 1.2 && width < 600);
 
+  let screenEl = $state<HTMLDivElement>();
+  let probe = $state<HTMLDivElement>();
   let canvas = $state<HTMLCanvasElement>();
   let world: modern.ModernWorld | null = null;
   let renderer: ModernRenderer | null = null;
@@ -59,25 +64,49 @@
 
   function resize() {
     if (!canvas) return;
+    const { view } = fitted;
     const k = canvasPixelsPerPoint(scale);
-    canvas.width = Math.round(DISPLAY.width * k);
-    canvas.height = Math.round(DISPLAY.height * k);
-    const ctx = canvas.getContext("2d", { alpha: false })!;
-    ctx.setTransform(canvas.width / DISPLAY.width, 0, 0, canvas.height / DISPLAY.height, 0, 0);
-    renderer?.cache();
-    renderer?.draw();
+    canvas.width = Math.round(view.x * k);
+    canvas.height = Math.round(view.y * k);
+    canvas.getContext("2d", { alpha: false })!.setTransform(k, 0, 0, k, 0, 0);
+    world?.setView(view);
+    if (renderer) {
+      renderer.inset = inset();
+      renderer.cache();
+      renderer.draw();
+    }
   }
   $effect(() => {
-    void scale;
+    void fitted;
     resize();
   });
+
+  /** the notch of a phone held sideways, in points */
+  function inset(): Point {
+    return { x: (probe?.offsetWidth ?? 0) / scale, y: 0 };
+  }
+
+  // the whole screen, sideways where the browser allows it (not on iPhone: there
+  // the installed app is already on the whole screen)
+  async function enterFullscreen() {
+    if (!matchMedia("(pointer: coarse)").matches || document.fullscreenElement) return;
+    try {
+      await screenEl?.requestFullscreen?.({ navigationUI: "hide" });
+      await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape");
+    } catch {
+      // refused or missing: it is played in the page
+    }
+  }
+  function leaveFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }
 
   /** a new game, drawn at its first step */
   async function prepare(d: Difficulty) {
     difficulty = d;
     // the scene is built once: every game of this level shares it
     scene ??= modern.buildScene(level, catalog);
-    const w = new modern.ModernWorld(level, catalog, d, control, (Math.random() * 2 ** 32) >>> 0, { scene });
+    const w = new modern.ModernWorld(level, catalog, d, control, (Math.random() * 2 ** 32) >>> 0, { scene, view: fitted.view });
     world = w;
     images ??= new Images();
     // a second start while the first is still loading waits for the same images:
@@ -92,11 +121,14 @@
     renderer = null;
     resize();
     renderer = new ModernRenderer(canvas!.getContext("2d", { alpha: false })!, images, w);
+    renderer.inset = inset();
     renderer.draw();
   }
 
   async function start(d: Difficulty) {
     audio.unlock();
+    // not awaited: iPhone and iPad ask for the motion sensors only straight from the tap
+    void enterFullscreen();
     if (control === "tilt" && !(await requestTilt())) {
       setControl("dpad");
       notice = i18n.t("tiltDenied");
@@ -166,13 +198,22 @@
     cancelAnimationFrame(raf);
     tilt?.stop();
     audio.stopAll();
+    leaveFullscreen();
     onClose();
   }
 
   function toPoint(e: PointerEvent): Point {
     const r = canvas!.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * DISPLAY.width, y: ((e.clientY - r.top) / r.height) * DISPLAY.height };
+    const p = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+    if (control !== "dpad") return p;
+    // the engine knows the d-pad of 2010, centred at (160, 400): the finger is given from the centre of the nearest pad
+    const { view } = fitted;
+    const cx = p.x < view.x / 2 ? PAD : view.x - PAD;
+    const cy = view.y - PAD;
+    return { x: 160 + (p.x - cx), y: 400 + Math.max(-150, p.y - cy) };
   }
+  /** distance of the centres of the two pads from the edges, in points: one under each thumb */
+  const PAD = 74;
 
   function down(e: PointerEvent) {
     audio.unlock();
@@ -210,6 +251,7 @@
       cancelAnimationFrame(raf);
       tilt?.stop();
       audio.stopAll();
+      leaveFullscreen();
       document.removeEventListener("visibilitychange", visibility);
     };
   });
@@ -219,35 +261,43 @@
 
 <svelte:window onkeydown={keydown} onkeyup={(e) => keys.delete(e.key)} onblur={() => keys.clear()} />
 
-<div class="game-screen fixed inset-x-0 bottom-0 z-50 flex touch-none items-center justify-center bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
-  role="dialog" aria-modal="true" aria-label={level.name}>
-  <div class="relative overflow-hidden bg-[rgb(46,109,54)] shadow-2xl" style="width: {DISPLAY.width * scale}px; height: {DISPLAY.height * scale}px">
+<div class="game-screen fixed inset-x-0 bottom-0 z-50 touch-none bg-[#1f4d26] select-none" bind:this={screenEl} bind:clientWidth={width} bind:clientHeight={height}
+  role="dialog" aria-modal="true" aria-label={level.name} data-player={phase}>
+  <div bind:this={probe} class="pointer-events-none absolute h-0" style="width: env(safe-area-inset-left, 0px)"></div>
+  <div class="absolute inset-0 overflow-hidden bg-[rgb(46,109,54)]">
     <canvas bind:this={canvas} class="absolute inset-0 block h-full w-full touch-none"
       onpointerdown={down} onpointermove={(e) => { if (pointer) pointer = toPoint(e); }} onpointerup={up} onpointercancel={up}></canvas>
 
     {#if control === "dpad" && phase === "playing"}
-      <!-- the two circles of the d-pad of 2010, hidden while the finger is on the screen -->
-      <img src={imageUrl("dpad_indicator")} alt="" draggable="false"
-        class="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500 {pressed ? 'opacity-0' : ''}" />
+      <!-- two pads, as the two circles of 2010, one under each thumb; faint while the finger is on the screen -->
+      {#each ["left", "right"] as side (side)}
+        <div class="pointer-events-none absolute flex items-center justify-center rounded-full border-2 border-white/60 bg-black/15 text-white/80 transition-opacity duration-500 {pressed ? 'opacity-30' : ''}"
+          style="{side}: {(PAD - 56) * scale}px; bottom: {(PAD - 56) * scale}px; width: {112 * scale}px; height: {112 * scale}px" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-3/5 w-3/5" fill="currentColor"><path d="M12 2l3 4H9zM12 22l3-4H9zM2 12l4-3v6zM22 12l-4-3v6z" /><circle cx="12" cy="12" r="1.6" /></svg>
+        </div>
+      {/each}
     {/if}
 
     {#if phase === "playing"}
-      <button class="absolute right-2 bottom-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-lg font-black text-white"
+      <!-- next to the timer, away from the thumbs -->
+      <div class="absolute flex gap-2" style="left: calc({62 * scale}px + env(safe-area-inset-left, 0px)); top: {30 * scale - 22}px">
+      <button class="flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-lg font-black text-white"
         onclick={pause} aria-label={te("pause")}>❚❚</button>
       {#if control === "tilt"}
         <!-- the way the device is held now becomes the neutral position of the tilt -->
-        <button class="absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white"
+        <button class="flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white"
           onclick={() => tilt?.calibrate()} aria-label={te("tiltCentre")} title={te("tiltCentre")}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="6" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
           </svg>
         </button>
       {/if}
+      </div>
     {/if}
 
     {#if phase !== "playing" && phase !== "loading"}
-      <div class="absolute inset-0 flex items-center justify-center bg-black/55 p-4">
-        <div class="w-full max-w-[18rem] space-y-3 rounded-xl bg-paper p-4 text-center text-ink shadow-xl" style="zoom: {Math.min(1.4, Math.max(0.8, scale))}">
+      <div class="absolute inset-0 flex touch-auto overflow-y-auto bg-black/55 p-3">
+        <div class="m-auto w-full max-w-[20rem] space-y-3 rounded-lg border border-line bg-paper p-4 text-center text-ink">
           <h2 class="text-lg leading-tight font-black text-grass">{level.name || te("untitled")}</h2>
           {#if notice}<p class="rounded bg-hay/60 p-2 text-xs">{notice}</p>{/if}
           {#if phase === "choose"}
@@ -261,9 +311,10 @@
               {/each}
             </div>
             <p class="text-xs">{te(control === "touch" ? "playHint" : control === "dpad" ? "playHintDpad" : "playHintTilt")}</p>
-            <div class="grid gap-2">
+            {#if upright}<p class="rounded bg-hay/60 p-2 text-xs font-bold">{te("turnPhone")}</p>{/if}
+            <div class="grid grid-cols-3 gap-2">
               {#each DIFFICULTIES as [d, key] (d)}
-                <button class="rounded-lg px-3 py-2 font-bold {d === 2 ? 'bg-grass text-white' : 'border-2 border-grass text-grass'}" onclick={() => start(d)}>{te(key)}</button>
+                <button class="min-h-11 rounded-lg px-1 py-2 text-sm font-bold {d === 2 ? 'bg-grass text-white' : 'border-2 border-grass text-grass'}" onclick={() => start(d)}>{te(key)}</button>
               {/each}
             </div>
             <button class="text-sm underline" onclick={close}>{te("close")}</button>

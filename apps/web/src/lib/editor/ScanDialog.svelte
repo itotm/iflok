@@ -100,7 +100,7 @@
   const count = $derived(have.filter(Boolean).length);
 </script>
 
-<dialog bind:this={dialog} class="m-auto max-h-[96dvh] w-[min(30rem,96vw)] overflow-y-auto rounded-xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-black/60" onclose={() => { stop(); onClose(); }}>
+<dialog bind:this={dialog} class="m-auto max-h-[96dvh] w-[min(30rem,96vw)] overflow-y-auto rounded-lg border border-line bg-paper p-0 text-ink backdrop:bg-black/60" onclose={() => { stop(); onClose(); }}>
   <div class="space-y-3 p-4">
     <div class="flex items-start gap-3">
       <h2 class="flex-1 text-lg font-black text-grass">{te("scanTitle")}</h2>

@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The editor of the modern levels (F5): the palette on the left, the level
-  // in the middle, the options of the tool, the level and the checks on the
-  // right. On narrower screens the two sides are drawers over the level.
-  // Everything works by touch, without a keyboard (D44): the actions on the
-  // selection are buttons next to it; the keyboard is only a shortcut on a PC.
+  // The editor of the modern levels (F5), over the whole window (D95): a bar
+  // on top, the shelf of the drawings on the left, the level in the middle
+  // with the options of the drawing in hand at its bottom; the level's own
+  // settings and the checks are a panel opened from the bar. Everything works
+  // by touch, without a keyboard (D44): the actions on the selection are
+  // buttons next to it; the keyboard is only a shortcut on a PC.
   //
   // The level is immutable: every change makes a new level object (edit.ts),
   // the undo history is a list of levels, and the scene (models and footprint,
@@ -20,14 +21,15 @@
   import Player from "./Player.svelte";
   import { putLevel, type SavedLevel } from "./store.ts";
   import {
-    ROWS, TOOLS, brushState, emptyResult, gestureResult, hintKey, isLineKind, nextLineKind, randomSeed, rowState, saveTools, usesBrush,
-    degOf, type Gesture,
+    ROWS, TOOLS, brushState, emptyResult, gestureResult, hintKey, isLineKind, nextLineKind, randomSeed, rowState, saveTools, shortHintKey,
+    usesBrush, degOf, type Gesture,
   } from "./tools.ts";
   import {
     boxOf, duplicate, elIndex, exists, gateHandle, nextId, pick, remove, resize, resizeGate, rotHandle, rotValue, rotate,
     sizeHandle, translate, updateElement, type Box, type RotHandle, type Sel, type SizeHandle,
   } from "./edit.ts";
   import { drawBrush, drawFootprint, drawGuide, drawIssues, drawSelection, drawSnaps, tag } from "./overlay.ts";
+  import { thumb } from "./thumbs.ts";
   import { animalName, issueText, kindName, te, type EditorTextKey } from "./texts.ts";
 
   type Level = modern.ModernLevel;
@@ -57,18 +59,16 @@
   let redoStack = $state.raw<Snapshot[]>([]);
   let issues = $state.raw<modern.ModernIssue[]>([]);
   let showFp = $state(load<boolean>("editor.footprint", false));
-  let paletteOpen = $state(false);
   let panelOpen = $state(false);
-  // the palette stays on the left from 1024 pixels (an iPad held sideways), the panel on the right from 1280;
-  // below, each is a drawer over the level
+  // the shelf stands beside the level from 700 pixels, the panel from 1280; below they open over it
   let wideL = $state(true);
   let wideR = $state(true);
   let testing = $state(false);
   let toastText = $state("");
   let saving = $state(false);
   let spritesVersion = $state(0);
-  let hintHidden = $state(false);
-  let hintFull = $state(false);
+  /** the whole explanation of the tool in hand is open */
+  let helpOpen = $state(false);
   const HISTORY = 200;
 
   // the scene of the level, built again only when the elements or the kinds of animals change
@@ -82,6 +82,21 @@
   }
   const scene = $derived(sceneOf(level));
   const passW = $derived(scene.widths.max);
+  /** the checks of the same kind together (D88): a tap goes from one to the next */
+  const issueGroups = $derived.by(() => {
+    const groups = new Map<string, modern.ModernIssue[]>();
+    for (const i of issues) {
+      const key = `${i.severity}:${i.code}:${i.kind ?? ""}`;
+      groups.set(key, [...(groups.get(key) ?? []), i]);
+    }
+    return [...groups].map(([key, list]) => ({ key, list }));
+  });
+  let issueAt = $state<Record<string, number>>({});
+  function nextIssue(key: string, list: modern.ModernIssue[]) {
+    const n = issueAt[key] === undefined ? 0 : (issueAt[key] + 1) % list.length;
+    issueAt[key] = n;
+    showIssue(list[n]);
+  }
   const errors = $derived(issues.filter((i) => i.severity === "error"));
 
   // ---------------------------------------------------------------- changes, history, saving
@@ -154,9 +169,7 @@
   function setTool(t: string) {
     if (!TOOLS[t]) return;
     tool = t;
-    hintHidden = false;
     if (t !== "select") sel = null;
-    if (!wideL) paletteOpen = false;
     requestRender();
   }
 
@@ -166,11 +179,13 @@
   let wrap = $state<HTMLDivElement>();
   let bar = $state<HTMLDivElement>();
   let ctx: CanvasRenderingContext2D | null = null;
-  const view = { z: 1, ox: 0, oy: 0 };
+  const view = { z: 1, ox: 0, oy: 0, set: false };
   let dpr = 1;
   let cw = 0;
   let ch = 0;
+  /** the whole level is in view and stays so when the room for it changes */
   let fitted = false;
+  let wrapLeft = 0;
 
   const toWorld = (s: Point): Point => ({ x: (s.x - view.ox) / view.z, y: (s.y - view.oy) / view.z });
   const toScreen = (w: Point): Point => ({ x: w.x * view.z + view.ox, y: w.y * view.z + view.oy });
@@ -186,23 +201,27 @@
     ch = wrap.clientHeight;
     canvas.width = Math.max(1, Math.round(cw * dpr));
     canvas.height = Math.max(1, Math.round(ch * dpr));
-    if (!fitted && cw > 0 && ch > 0) {
-      fit();
-      fitted = true;
-    }
+    // the shelf or the panel opened or closed: the level is fitted again, or stays where it was on the screen
+    const left = wrap.getBoundingClientRect().left;
+    if (fitted || !view.set) fit();
+    else view.ox += wrapLeft - left;
+    wrapLeft = left;
     requestRender();
   }
 
   function fit() {
-    const z = Math.min(cw / (level.size.x + 40), ch / (level.size.y + 40));
+    if (cw <= 0 || ch <= 0) return;
+    const z = Math.min((cw - 24) / level.size.x, (ch - 24) / level.size.y);
     view.z = clamp(z, 0.05, 8);
     view.ox = (cw - level.size.x * view.z) / 2;
     view.oy = (ch - level.size.y * view.z) / 2;
+    view.set = fitted = true;
     requestRender();
   }
 
   function zoomAt(s: Point, f: number) {
     const w = toWorld(s);
+    fitted = false;
     view.z = clamp(view.z * f, 0.05, 8);
     view.ox = s.x - w.x * view.z;
     view.oy = s.y - w.y * view.z;
@@ -211,6 +230,7 @@
 
   /** brings a point of the level to the middle of the view */
   function centreOn(w: Point) {
+    fitted = false;
     view.ox = cw / 2 - w.x * view.z;
     view.oy = ch / 2 - w.y * view.z;
     requestRender();
@@ -319,6 +339,7 @@
     let label = "";
     let snaps: Point[] = [];
     let animals = levelSprites(level);
+    let newBone: modern.BonusSpec | null = null;
     const g = gesture;
     if (g?.mode === "draw" && !g.cancelled) {
       const r = gestureResult(g.g, gestureContext(), te);
@@ -332,6 +353,7 @@
         extra = sceneOfOne(r.el);
       } else if (r.t === "animals") animals = [...animals, ...r.animals.map((a) => ({ x: a.x, y: a.y, a: a.a, sprite: spriteOf(a.kind, a.v) }))];
       else if (r.t === "dog") animals = [...animals.filter((s) => s.sprite.file !== "dog"), { x: r.dog.x, y: r.dog.y, a: r.dog.a, sprite: spriteOf("dog") }];
+      else if (r.t === "bone") newBone = r.bone;
     } else if (g && g.mode !== "draw" && g.moved && g.sel?.t === "el" && g.mode !== "none") {
       const i = elIndex(level, g.sel.id);
       if (i >= 0) {
@@ -353,7 +375,7 @@
       drawScenery(c, base, BELOW, { noSails: true });
     }
     if (extra) drawScenery(c, extra, BELOW, { t: animT });
-    for (const b of level.bonuses) drawBonePoints(c, b.points, z);
+    for (const b of newBone ? [...level.bonuses, newBone] : level.bonuses) drawBonePoints(c, b.points, z);
     drawSprites(c, animals);
     if (cc) c.drawImage(cc.above, 0, 0, cc.above.width / cc.k, cc.above.height / cc.k);
     else drawScenery(c, base, ABOVE, { noSails: true });
@@ -394,7 +416,7 @@
     // the helpers of a gesture
     if (g?.mode === "draw" && !g.cancelled) {
       const tm = TOOLS[g.g.tool].mode;
-      if (g.g.moved && (tm === "one" || tm === "pen" || tm === "flock" || tm === "span" || tm === "animal" || tm === "dog")) drawGuide(c, g.g.w0, g.g.cur, z);
+      if (g.g.moved && (tm === "one" || tm === "pen" || tm === "flock" || tm === "span" || tm === "animal" || tm === "dog" || tm === "bone")) drawGuide(c, g.g.w0, g.g.cur, z);
       if (usesBrush(g.g.tool) && g.g.moved) drawBrush(c, g.g.cur, brushState[g.g.tool], z);
       drawSnaps(c, snaps, z);
     } else if (hover && !g && usesBrush(tool)) drawBrush(c, hover, brushState[tool], z);
@@ -498,7 +520,7 @@
   let spaceDown = false;
   const pointers = new Map<number, Point>();
 
-  const gestureContext = () => ({ elements: level.elements, scene: sceneOf(level), snap: Math.max(6, 18 / view.z) });
+  const gestureContext = () => ({ elements: level.elements, scene: sceneOf(level), size: level.size, snap: Math.max(6, 18 / view.z) });
 
   const screenPt = (e: PointerEvent | WheelEvent): Point => {
     const r = canvas!.getBoundingClientRect();
@@ -510,10 +532,6 @@
     const t = TOOLS[tool];
     const thr = e.pointerType === "touch" || e.pointerType === "pen" ? DRAG_PX.touch : DRAG_PX.mouse;
     const common = { id: e.pointerId, s0: s, w0: w, cur: w, thr, moved: false, before: level, g: null as unknown as Gesture };
-    if (t.mode === "hand") {
-      pan = { id: e.pointerId, sx: s.x, sy: s.y, ox: view.ox, oy: view.oy };
-      return;
-    }
     if (t.mode === "select") {
       if (sel && exists(level, sel)) {
         const sc = sceneOf(level);
@@ -529,7 +547,7 @@
           gesture = { ...common, mode: "gate", sel };
           return;
         }
-        if (dr < HANDLE_HIT && dr <= dh) {
+        if (rh && dr < HANDLE_HIT && dr <= dh) {
           gesture = { ...common, mode: "rotate", sel, c: rh.c, v0: rh.v, ang0: Math.atan2(w.y - rh.c.y, w.x - rh.c.x), thr: 2 };
           return;
         }
@@ -538,8 +556,9 @@
           return;
         }
       }
-      const hit = pick(level, sceneOf(level), catalog, w);
-      sel = hit;
+      const hit = pick(level, sceneOf(level), catalog, w, view.z);
+      // the empty meadow: a tap deselects (at the end), a drag moves the view
+      if (hit) sel = hit;
       gesture = { ...common, mode: hit ? "move" : "none", sel: hit };
       requestRender();
       return;
@@ -548,11 +567,25 @@
     requestRender();
   }
 
+  function panTo(s: Point) {
+    if (!pan) return;
+    fitted = false;
+    view.ox = pan.ox + s.x - pan.sx;
+    view.oy = pan.oy + s.y - pan.sy;
+    requestRender();
+  }
+
   function moveGesture(s: Point, e: PointerEvent) {
     const g = gesture!;
     const w = toWorld(s);
     if (!g.moved && Math.hypot(s.x - g.s0.x, s.y - g.s0.y) > g.thr) g.moved = true;
     g.cur = w;
+    if (g.mode === "none" && g.moved) {
+      pan = { id: g.id, sx: g.s0.x, sy: g.s0.y, ox: view.ox, oy: view.oy };
+      gesture = null;
+      panTo(s);
+      return;
+    }
     if (g.mode === "draw") {
       const d = g.g;
       d.shift = e.shiftKey;
@@ -584,6 +617,7 @@
       return;
     }
     if (g.mode === "none") {
+      sel = null;
       requestRender();
       return;
     }
@@ -610,6 +644,17 @@
       else apply({ ...level, elements: [...level.elements, { ...r.el, id: nextId(level) }] }, null);
     } else if (r.t === "animals") apply({ ...level, animals: [...level.animals, ...r.animals] }, null);
     else if (r.t === "dog") apply({ ...level, dogs: [r.dog] }, null);
+    else if (r.t === "bone") {
+      if (fullOfBones()) return requestRender();
+      apply({ ...level, bonuses: [...level.bonuses, r.bone] }, null);
+    }
+  }
+
+  /** no room for another bone: says so */
+  function fullOfBones(): boolean {
+    if (level.bonuses.length < modern.MODERN_LIMITS.bonuses) return false;
+    toast(te("boneMax", modern.MODERN_LIMITS.bonuses));
+    return true;
   }
 
   function pointerDown(e: PointerEvent) {
@@ -641,6 +686,7 @@
     if (pinch && pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      fitted = false;
       view.z = clamp(pinch.z0 * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0), 0.05, 8);
       view.ox = mid.x - pinch.w.x * view.z;
       view.oy = mid.y - pinch.w.y * view.z;
@@ -648,9 +694,8 @@
       return;
     }
     if (pan && pan.id === e.pointerId) {
-      view.ox = pan.ox + s.x - pan.sx;
-      view.oy = pan.oy + s.y - pan.sy;
-      requestRender();
+      panTo(s);
+      updateCursor(s);
       return;
     }
     if (e.pointerId === ignoreId) return;
@@ -689,10 +734,9 @@
     if (!canvas) return;
     let cur = "crosshair";
     if (spaceDown || pan) cur = pan ? "grabbing" : "grab";
-    else if (tool === "hand") cur = "grab";
     else if (tool === "select") {
       const w = toWorld(s);
-      cur = pick(level, sceneOf(level), catalog, w) ? "move" : "default";
+      cur = pick(level, sceneOf(level), catalog, w, view.z) ? "move" : "grab";
     }
     canvas.style.cursor = cur;
   }
@@ -704,6 +748,7 @@
     if (!sel || !exists(level, sel)) return "";
     if (sel.t === "dog") return kindName("dog");
     if (sel.t === "animal") return animalName(level.animals[sel.i].kind);
+    if (sel.t === "bone") return te("bonePoint", sel.p + 1);
     const e = selEl!;
     if (e.kind === "tree" || e.kind === "wood") return `${kindName(e.kind)} (${te(`r_${e.p.sp}` as EditorTextKey).toLowerCase()})`;
     return kindName(e.kind);
@@ -714,6 +759,7 @@
     if (!s || !exists(level, s)) return;
     if (a === "del") return apply(remove(level, s), null);
     if (a === "dup") {
+      if (s.t === "bone" && fullOfBones()) return;
       const d = duplicate(level, s);
       apply(d.level, d.sel);
       return toast(te("dupDone"));
@@ -757,6 +803,11 @@
     if (i === 1 && st.range[0] > v) st.range[0] = v;
     saveTools();
     optsVersion++;
+  }
+  function chooseVariant(t: string) {
+    rowState[TOOLS[t].row].last = t;
+    saveTools();
+    setTool(t);
   }
   function setOpt(k: "brush" | "o" | "w", v: number) {
     if (k === "brush") brushState[tool] = v;
@@ -807,6 +858,7 @@
     if (r?.element !== undefined) s = { t: "el", id: r.element };
     else if (r?.animal !== undefined) s = { t: "animal", i: r.animal };
     else if (r?.dog !== undefined) s = { t: "dog", i: r.dog };
+    else if (r?.bonus !== undefined) s = { t: "bone", i: r.bonus, p: r.point ?? 0 };
     if (s && exists(level, s)) {
       tool = "select";
       sel = s;
@@ -865,7 +917,8 @@
         requestRender();
         return;
       }
-      sel = null;
+      if (tool !== "select") setTool("select");
+      else sel = null;
       return;
     }
     if (gesture) return;
@@ -875,7 +928,6 @@
     } else if ((k === "r" || k === "R") && sel) action(e.shiftKey ? "shape" : "look");
     else if ((k === "d" || k === "D") && sel) action("dup");
     else if (k === "v" || k === "V") setTool("select");
-    else if (k === "h" || k === "H") setTool("hand");
     else if ((k === "[" || k === "]") && usesBrush(tool)) setOpt("brush", clamp(brushState[tool] + (k === "]" ? 10 : -10), 20, 240));
   }
 
@@ -893,13 +945,11 @@
     const ro = new ResizeObserver(resizeCanvas);
     ro.observe(wrap!);
     resizeCanvas();
-    const mqL = matchMedia("(min-width: 1024px)");
+    const mqL = matchMedia("(min-width: 700px)");
     const mqR = matchMedia("(min-width: 1280px)");
     const change = () => {
       wideL = mqL.matches;
       wideR = mqR.matches;
-      if (wideL) paletteOpen = false;
-      if (wideR) panelOpen = false;
     };
     change();
     mqL.addEventListener("change", change);
@@ -925,142 +975,168 @@
 
   $effect(() => save("editor.footprint", showFp));
 
-  const btn = "flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-lg px-2 font-bold disabled:opacity-35";
+  // flat controls: a thin outline, slightly rounded corners, no shadows (D95)
+  const btn = "flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-display font-semibold disabled:opacity-35";
+  const plain = "border-line bg-white";
+  const on = "border-grass bg-grass text-white";
+  const field = "mt-0.5 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm font-normal";
+  const warnings = $derived(issues.length - errors.length);
   const isCow = $derived(sel?.t === "animal" && level.animals[sel.i]?.kind === "cow");
 </script>
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => (spaceDown = false)} />
 
+{#snippet slider(label: string, min: number, max: number, step: number, value: number, set: (v: number) => void, note = "")}
+  <label class="flex items-center gap-2 text-sm"><span class="whitespace-nowrap">{label}</span>
+    <input type="range" class="w-24 accent-grass" {min} {max} {step} {value} oninput={(e) => set(+e.currentTarget.value)} />
+    <span class="min-w-6 text-right tabular-nums">{value}{note}</span></label>
+{/snippet}
+
+<!-- the drawing in hand: one or many, its sizes, what a tap or a drag does -->
 {#snippet toolOptions()}
-  <section class="space-y-2">
-    <h2 class="font-black text-grass">{curTool.mode === "select" || curTool.mode === "hand" ? te(curRow.name) : curTool.id === "flock" ? te("r_flock") : te(curRow.name)}</h2>
-    <p class="text-xs leading-snug">{te(hintKey(curTool))}</p>
-    {#if curTool.mode !== "select" && curTool.mode !== "hand"}<p class="text-xs text-ink/70">{te(curRow.fx)}</p>{/if}
-    {#if opts.range && curRow.abs}
-      <div class="space-y-1 rounded-lg bg-white/60 p-2 text-xs">
-        <div class="flex justify-between font-bold"><span>{te("sizeRange")}</span><span class="tabular-nums">{opts.range[0]}–{opts.range[1]} pt</span></div>
-        <label class="flex items-center gap-2">{te("min")}<input type="range" class="flex-1 accent-grass" min={curRow.abs[0]} max={curRow.abs[1]} step="1" value={opts.range[0]} oninput={(e) => setRange(0, +e.currentTarget.value)} /></label>
-        <label class="flex items-center gap-2">{te("max")}<input type="range" class="flex-1 accent-grass" min={curRow.abs[0]} max={curRow.abs[1]} step="1" value={opts.range[1]} oninput={(e) => setRange(1, +e.currentTarget.value)} /></label>
-        <p class="text-ink/70">{te("sizeHelp")}</p>
+  <section class="absolute bottom-2 left-2 z-10 max-w-[calc(100%-4.75rem)] rounded-lg border border-line bg-paper px-3 py-2 text-ink" data-options={tool}>
+    <div class="flex items-start gap-3">
+      <div class="flex min-h-11 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+      <h2 class="text-lg leading-tight">{te(curRow.name)}</h2>
+      {#if curRow.tools.length === 2}
+        <div class="flex overflow-hidden rounded-lg border border-line bg-white" role="group">
+          {#each curRow.tools as t (t)}
+            {@const v = TOOLS[t].variant ?? "one"}
+            <button class="flex min-h-11 items-center gap-1.5 px-3 font-display font-semibold {tool === t ? 'bg-grass text-white' : ''}" data-tool={t} aria-pressed={tool === t} onclick={() => chooseVariant(t)}>
+              {#if v === "one"}
+                <canvas use:thumb={{ row: curRow.id, s: 24, v: spritesVersion }} class="h-6 w-6 rounded" aria-hidden="true"></canvas>
+              {:else if v === "many"}
+                <span class="flex gap-px" aria-hidden="true">{#each [0, 1, 2] as i (i)}<canvas use:thumb={{ row: curRow.id, s: 16, v: spritesVersion }} class="h-4 w-4 rounded-sm"></canvas>{/each}</span>
+              {:else}
+                <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d={v === "straight" ? "M4 18 20 6" : "M4 17c3-9 6 3 9-4s5-6 7-7"} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+              {/if}
+              {te(`v_${v}` as EditorTextKey)}</button>
+          {/each}
+        </div>
+      {/if}
+      {#if opts.range && curRow.abs}
+        <div class="flex flex-wrap items-center gap-x-3" role="group" aria-label={te("size")}>
+          <span class="font-display text-sm font-semibold">{te("size")}</span>
+          {@render slider(te("sizeFrom"), curRow.abs[0], curRow.abs[1], 1, opts.range[0], (v) => setRange(0, v))}
+          {@render slider(te("sizeTo"), curRow.abs[0], curRow.abs[1], 1, opts.range[1], (v) => setRange(1, v))}
+        </div>
+      {/if}
+      {#if opts.brush !== undefined}{@render slider(te("brush"), 20, 240, 5, opts.brush, (v) => setOpt("brush", v))}{/if}
+      {#if curRow.gate && opts.o !== undefined}{@render slider(te("gateWidth"), curRow.gate[0], curRow.gate[1], 2, opts.o, (v) => setOpt("o", v), opts.o < passW ? ` → ${passW}` : "")}{/if}
+      {#if curRow.width && opts.w !== undefined}{@render slider(te("bridgeWidth"), curRow.width[0], curRow.width[1], 2, opts.w, (v) => setOpt("w", v))}{/if}
       </div>
-    {/if}
-    {#if opts.brush !== undefined}
-      <label class="block space-y-1 rounded-lg bg-white/60 p-2 text-xs">
-        <span class="flex justify-between font-bold"><span>{te("brush")}</span><span class="tabular-nums">{opts.brush} pt</span></span>
-        <input type="range" class="w-full accent-grass" min="20" max="240" step="5" value={opts.brush} oninput={(e) => setOpt("brush", +e.currentTarget.value)} />
-      </label>
-    {/if}
-    {#if curRow.gate && opts.o !== undefined}
-      <label class="block space-y-1 rounded-lg bg-white/60 p-2 text-xs">
-        <span class="flex justify-between font-bold"><span>{te("gateWidth")}</span><span class="tabular-nums">{opts.o} pt{opts.o < passW ? ` → ${passW}` : ""}</span></span>
-        <input type="range" class="w-full accent-grass" min={curRow.gate[0]} max={curRow.gate[1]} step="2" value={opts.o} oninput={(e) => setOpt("o", +e.currentTarget.value)} />
-        <span class="block text-ink/70">{te("gateHelp", passW)}</span>
-      </label>
-    {/if}
-    {#if curRow.width && opts.w !== undefined}
-      <label class="block space-y-1 rounded-lg bg-white/60 p-2 text-xs">
-        <span class="flex justify-between font-bold"><span>{te("bridgeWidth")}</span><span class="tabular-nums">{opts.w} pt</span></span>
-        <input type="range" class="w-full accent-grass" min={curRow.width[0]} max={curRow.width[1]} step="2" value={opts.w} oninput={(e) => setOpt("w", +e.currentTarget.value)} />
-        <span class="block text-ink/70">{te("bridgeHelp")}</span>
-      </label>
+      <div class="flex shrink-0 gap-2">
+        <button class="{btn} {helpOpen ? on : plain}" onclick={() => (helpOpen = !helpOpen)} aria-expanded={helpOpen} aria-label={te("moreHelp")} title={te("moreHelp")}>?</button>
+        <button class="{btn} {plain}" onclick={() => setTool("select")} data-done>{te("done")}</button>
+      </div>
+    </div>
+    {#if helpOpen}
+      <div class="mt-2 max-h-40 max-w-prose space-y-1 overflow-y-auto text-sm leading-snug">
+        <p>{te(hintKey(curTool))}</p>
+        <p>{te(curRow.fx)}</p>
+        {#if opts.range}<p>{te("sizeHelp")}</p>{/if}
+        {#if opts.o !== undefined}<p>{te("gateHelp", passW)}</p>{/if}
+        {#if opts.w !== undefined}<p>{te("bridgeHelp")}</p>{/if}
+      </div>
+    {:else}
+      <p class="mt-1 text-sm leading-snug [@media(max-height:500px)]:hidden">{te(shortHintKey(curTool))}</p>
     {/if}
   </section>
 {/snippet}
 
 {#snippet levelPanel()}
   <div class="space-y-4 p-3 text-sm">
-    {#if !wideR}
-      <div class="flex justify-end"><button class="{btn} bg-white/80" onclick={() => (panelOpen = false)}>{te("closePanel")} ✕</button></div>
-    {/if}
-    {@render toolOptions()}
-
-    <section class="space-y-2 border-t border-grass/20 pt-3">
-      <h2 class="font-black text-grass">{te("issues")}</h2>
+    <section class="space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg text-grass">{te("issues")}</h2>
+        <button class="{btn} {plain}" onclick={() => (panelOpen = false)}>{te("closePanel")}</button>
+      </div>
       {#if issues.length === 0}
-        <p class="text-xs">{te("noIssues")}</p>
+        <p>{te("noIssues")}</p>
       {:else}
         <ul class="space-y-1" data-issues>
-          {#each issues as i, n (n)}
-            <li><button class="w-full rounded-lg px-2 py-1 text-left text-xs {i.severity === 'error' ? 'bg-barn/15 text-barn' : 'bg-sun/25'}" onclick={() => showIssue(i)}>
-              {i.severity === "error" ? "⛔" : "⚠"} {issueText(i)}</button></li>
+          {#each issueGroups as { key, list } (key)}
+            {@const at = Math.min(issueAt[key] ?? 0, list.length - 1)}
+            {@const i = list[at]}
+            <li><button class="flex w-full items-start gap-1 rounded-lg px-2 py-2 text-left {i.severity === 'error' ? 'bg-barn/15 text-barn' : 'bg-sun/25'}"
+              onclick={() => nextIssue(key, list)} title={list.length > 1 ? te("issueNext") : undefined}>
+              <span class="flex-1">{i.severity === "error" ? "⛔" : "⚠"} {issueText(i)}</span>
+              {#if list.length > 1}<span class="shrink-0 rounded-full bg-ink/10 px-1.5 font-bold tabular-nums">{issueAt[key] === undefined ? `×${list.length}` : `${at + 1}/${list.length}`}</span>{/if}</button></li>
           {/each}
         </ul>
       {/if}
       <label class="flex items-center gap-2 font-bold"><input type="checkbox" class="h-5 w-5 accent-grass" bind:checked={showFp} />{te("showFootprint")}</label>
-      {#if showFp}<p class="text-xs text-ink/70">{te("footprintHelp")}</p>{/if}
+      {#if showFp}<p class="text-[0.8125rem] text-ink/70">{te("footprintHelp")}</p>{/if}
     </section>
 
-    <section class="space-y-2 border-t border-grass/20 pt-3">
-      <h2 class="font-black text-grass">{te("level")}</h2>
-      <label class="block text-xs font-bold">{te("name")}
-        <input class="mt-0.5 w-full rounded border border-grass/40 bg-white px-2 py-1.5 text-sm font-normal" value={level.name} maxlength={modern.MODERN_LIMITS.nameLength}
+    <section class="space-y-2 border-t border-line pt-3">
+      <h2 class="text-lg text-grass">{te("level")}</h2>
+      <label class="block text-[0.8125rem] font-bold">{te("name")}
+        <input class={field} value={level.name} maxlength={modern.MODERN_LIMITS.nameLength}
           onchange={(e) => setName(e.currentTarget.value)} /></label>
-      <div class="flex items-end gap-2 text-xs font-bold">
-        <label class="flex-1">{te("width")}<input type="number" class="mt-0.5 w-full rounded border border-grass/40 bg-white px-2 py-1.5 text-sm font-normal" min={modern.MODERN_LIMITS.minWidth} max={modern.MODERN_LIMITS.maxSide} step="10" bind:value={sizeX} /></label>
-        <label class="flex-1">{te("height")}<input type="number" class="mt-0.5 w-full rounded border border-grass/40 bg-white px-2 py-1.5 text-sm font-normal" min={modern.MODERN_LIMITS.minHeight} max={modern.MODERN_LIMITS.maxSide} step="10" bind:value={sizeY} /></label>
-        <button class="{btn} border border-grass text-grass" onclick={applySize}>{te("resize")}</button>
+      <div class="flex items-end gap-2 text-[0.8125rem] font-bold">
+        <label class="flex-1">{te("width")}<input type="number" class={field} min={modern.MODERN_LIMITS.minWidth} max={modern.MODERN_LIMITS.maxSide} step="10" bind:value={sizeX} /></label>
+        <label class="flex-1">{te("height")}<input type="number" class={field} min={modern.MODERN_LIMITS.minHeight} max={modern.MODERN_LIMITS.maxSide} step="10" bind:value={sizeY} /></label>
+        <button class="{btn} {plain}" onclick={applySize}>{te("resize")}</button>
       </div>
-      <label class="block text-xs font-bold">{te("music")}
-        <select class="mt-0.5 w-full rounded border border-grass/40 bg-white px-2 py-1.5 text-sm font-normal" value={level.music}
+      <label class="block text-[0.8125rem] font-bold">{te("music")}
+        <select class={field} value={level.music}
           onchange={(e) => apply({ ...level, music: e.currentTarget.value })}>
           {#each modern.MODERN_MUSIC as m, i (m)}<option value={m}>{te("musicN", i + 1)}</option>{/each}
         </select></label>
-      <div class="text-xs font-bold">{te("goldTimes")}
+      <div class="text-[0.8125rem] font-bold">{te("goldTimes")}
         <div class="mt-0.5 grid grid-cols-3 gap-1">
           {#each ["easy", "normal", "hard"] as d, i (d)}
-            <label class="font-normal">{te(d as EditorTextKey)}<input type="number" class="w-full rounded border border-grass/40 bg-white px-1.5 py-1.5 text-sm" min="1" max={modern.MODERN_LIMITS.maxGold}
+            <label class="font-normal">{te(d as EditorTextKey)}<input type="number" class="w-full rounded-lg border border-line bg-white px-1.5 py-1.5 text-sm" min="1" max={modern.MODERN_LIMITS.maxGold}
               value={level.timeForGold[i]} onchange={(e) => setGold(i, +e.currentTarget.value)} /></label>
           {/each}
         </div>
         <p class="mt-1 font-normal text-ink/70">{te("goldHelp")}</p>
       </div>
-      <label class="block text-xs font-bold">{te("copy2010")}
-        <select class="mt-0.5 w-full rounded border border-grass/40 bg-white px-2 py-1.5 text-sm font-normal" data-copy2010
+      <label class="block text-[0.8125rem] font-bold">{te("copy2010")}
+        <select class={field} data-copy2010
           onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copy2010(n); }}>
           <option value="">{te("copy2010Pick")}</option>
           {#each classic.levels as l (l.number)}<option value={l.number}>{te("classicN", l.number)}</option>{/each}
         </select></label>
-      <p class="text-xs text-ink/70">{te("copy2010Help")}</p>
-      <p class="text-xs text-ink/60 tabular-nums">{te("stats", level.elements.length, level.animals.length, scene.footprint.capsules.length)}</p>
-      <p class="hidden text-xs text-ink/60 lg:block">{te("keys")}</p>
+      <p class="text-[0.8125rem] text-ink/70">{te("copy2010Help")}</p>
+      <p class="text-[0.8125rem] text-ink/60 tabular-nums">{te("stats", level.elements.length, level.animals.length, scene.footprint.capsules.length)}</p>
+    </section>
+
+    <section class="space-y-2 border-t border-line pt-3">
+      <h2 class="text-lg text-grass">{te("howTo")}</h2>
+      <p>{te("h_select")}</p>
+      <p class="hidden text-ink/70 lg:block">{te("keys")}</p>
     </section>
   </div>
 {/snippet}
 
 <!-- the counts are also attributes, for the browser tests of the site -->
-<div class="flex h-[calc(100dvh-3.5rem)] flex-col bg-[#1b3320]" data-editor data-elements={level.elements.length} data-animals={level.animals.length} data-dogs={level.dogs.length}
+<div class="fixed inset-0 z-40 flex flex-col bg-[#1b3320] text-ink pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]"
+  data-editor data-elements={level.elements.length} data-animals={level.animals.length} data-dogs={level.dogs.length} data-bones={level.bonuses.length}
   data-issues={issues.length} data-errors={errors.length}>
-  <!-- the bar: back, undo and redo, zoom, test -->
-  <div class="flex shrink-0 items-center gap-0.5 overflow-x-auto bg-paper px-1 py-1 text-sm text-ink shadow-sm sm:gap-1 sm:px-1.5 sm:text-base">
-    <button class="{btn} text-grass" onclick={back} aria-label={te("back")} title={te("back")}>
+  <!-- the bar: back, select, undo and redo, the level's panel, test -->
+  <div class="flex shrink-0 items-center gap-1 border-b border-line bg-paper px-1.5 py-1.5 sm:gap-2 sm:px-2 [@media(max-height:500px)]:py-0.5">
+    <button class="{btn} {plain}" onclick={back} aria-label={te("back")} title={te("back")} data-back>
       <svg viewBox="0 0 16 16" class="h-5 w-5" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      <span class="hidden sm:inline">{te("back")}</span></button>
-    {#if !wideL}
-      <button class="{btn} {paletteOpen ? 'bg-grass text-white' : 'bg-grass/15 text-grass'}" onclick={() => { paletteOpen = !paletteOpen; panelOpen = false; }} aria-expanded={paletteOpen} data-open-palette>{te("tools")}</button>
-    {/if}
-    <span class="hidden min-w-0 flex-1 truncate px-1 text-sm font-black sm:block" title={level.name}>{level.name || te("untitled")}</span>
-    <span class="flex-1 sm:hidden"></span>
-    <span class="hidden text-xs text-ink/60 sm:inline" role="status">{saving ? te("saving") : te("saved")}</span>
-    <button class={btn} onclick={undo} disabled={!undoStack.length} aria-label={te("undo")} title={te("undo")} data-undo>
+      <span class="hidden lg:inline">{te("back")}</span></button>
+    <h1 class="hidden min-w-0 truncate px-1 text-lg sm:block" title={level.name}>{level.name || te("untitled")}</h1>
+    <span class="flex-1 text-sm text-ink/60"><span class="hidden md:inline" role="status">{saving ? te("saving") : te("saved")}</span></span>
+    <button class="{btn} {tool === 'select' ? on : plain}" onclick={() => setTool("select")} aria-pressed={tool === "select"} aria-label={te("r_select")} title={te("r_select")} data-tool="select">
+      <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d="M6 3v15l4-4 3 7 3-1.3-3-6.700h6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /></svg>
+      <span class="hidden lg:inline">{te("r_select")}</span></button>
+    <button class="{btn} {plain}" onclick={undo} disabled={!undoStack.length} aria-label={te("undo")} title={te("undo")} data-undo>
       <svg viewBox="0 0 16 16" class="h-5 w-5" aria-hidden="true"><path d="M5 3 2 6l3 3M2 6h7a4 4 0 0 1 0 8H6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-    <button class={btn} onclick={redo} disabled={!redoStack.length} aria-label={te("redo")} title={te("redo")} data-redo>
+    <button class="{btn} {plain}" onclick={redo} disabled={!redoStack.length} aria-label={te("redo")} title={te("redo")} data-redo>
       <svg viewBox="0 0 16 16" class="h-5 w-5" aria-hidden="true"><path d="M11 3l3 3-3 3M14 6H7a4 4 0 0 0 0 8h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-    <button class="{btn} hidden text-lg sm:flex" onclick={() => zoomAt({ x: cw / 2, y: ch / 2 }, 0.8)} aria-label={te("zoomOut")} title={te("zoomOut")}>−</button>
-    <button class="{btn} text-xs" onclick={fit} title={te("zoomFit")}>{te("zoomFit")}</button>
-    <button class="{btn} hidden text-lg sm:flex" onclick={() => zoomAt({ x: cw / 2, y: ch / 2 }, 1.25)} aria-label={te("zoomIn")} title={te("zoomIn")}>+</button>
-    {#if !wideR}
-      <button class="{btn} {panelOpen ? 'bg-grass text-white' : 'bg-grass/15 text-grass'} relative" onclick={() => { panelOpen = !panelOpen; paletteOpen = false; }} aria-expanded={panelOpen} data-open-panel>
-        {te("panel")}{#if errors.length}<span class="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-barn"></span>{/if}</button>
-    {/if}
-    <button class="{btn} bg-grass px-3 text-white" onclick={test} data-test aria-label={te("test")}>▶<span class="hidden sm:inline">{te("test")}</span></button>
+    <button class="{btn} {panelOpen ? on : plain}" onclick={() => (panelOpen = !panelOpen)} aria-expanded={panelOpen} data-open-panel>
+      {te("panel")}
+      {#if issues.length}<span class="min-w-5 rounded px-1 text-sm tabular-nums {errors.length ? 'bg-barn text-white' : 'bg-sun text-ink'}">{errors.length || warnings}</span>{/if}</button>
+    <button class="{btn} {on} px-3 text-lg" onclick={test} data-test aria-label={te("test")}><svg viewBox="0 0 16 16" class="h-4 w-4" aria-hidden="true"><path d="M3 1.500v13L14 8z" fill="currentColor" /></svg><span class="hidden sm:inline">{te("test")}</span></button>
   </div>
 
   <div class="relative flex min-h-0 flex-1">
-    {#if wideL}
-      <aside class="w-56 shrink-0 overflow-y-auto bg-paper/95">
-        <Palette {tool} onTool={setTool} {spritesVersion} />
-      </aside>
-    {/if}
+    <Palette {tool} onTool={setTool} docked={wideL} {spritesVersion} />
 
     <div class="relative min-w-0 flex-1 overflow-hidden" bind:this={wrap}>
       <canvas bind:this={canvas} class="absolute inset-0 block h-full w-full touch-none select-none" aria-label={level.name} data-map
@@ -1069,7 +1145,7 @@
         oncontextmenu={(e) => e.preventDefault()} onwheel={wheel}></canvas>
 
       <!-- the actions on the selection, next to it (D44) -->
-      <div bind:this={bar} class="absolute top-0 left-0 z-10 flex gap-0.5 rounded-xl bg-paper/95 p-1 text-ink shadow-lg" style="visibility: hidden" data-selbar>
+      <div bind:this={bar} class="absolute top-0 left-0 z-10 flex gap-0.5 rounded-lg border border-line bg-paper p-1 text-ink" style="visibility: hidden" data-selbar>
         {#if sel}
           {#if sel.t === "el"}
             <button class="sel-btn" onclick={() => action("look")} data-a="look">
@@ -1106,33 +1182,25 @@
       </div>
 
       {#if sel && selName}
-        <p class="pointer-events-none absolute top-2 left-2 rounded-lg bg-black/55 px-2 py-1 text-xs font-bold text-white">{selName}</p>
+        <p class="pointer-events-none absolute top-2 left-2 rounded-lg bg-black/55 px-2 py-1 text-[0.8125rem] font-bold text-white">{selName}</p>
       {/if}
       {#if toastText}
         <p class="pointer-events-none absolute top-12 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-lg bg-black/75 px-3 py-2 text-sm text-white" role="status">{toastText}</p>
       {/if}
-      {#if !hintHidden && !wideR}
-        <div class="absolute inset-x-2 bottom-2 flex items-start gap-2 rounded-lg bg-black/60 px-2 py-1.5 text-xs text-white">
-          <!-- three lines at most on a phone; a tap shows all of it -->
-          <button class="flex-1 text-left {hintFull ? '' : 'line-clamp-3'}" onclick={() => (hintFull = !hintFull)}><b>{tool === "flock" ? te("r_flock") : te(curRow.name)}</b> · {te(hintKey(curTool))}</button>
-          <button class="-my-1 px-2 text-base leading-none" onclick={() => (hintHidden = true)} aria-label={te("closePanel")}>✕</button>
-        </div>
-      {/if}
+      {#if curTool.mode !== "select"}{@render toolOptions()}{/if}
 
-      {#if !wideL && paletteOpen}
-        <aside class="absolute inset-y-0 left-0 z-30 w-[min(17rem,85%)] overflow-y-auto bg-paper/97 shadow-2xl">
-          <Palette {tool} onTool={setTool} {spritesVersion} />
-        </aside>
-      {/if}
-      {#if !wideR && panelOpen}
-        <aside class="absolute inset-y-0 right-0 z-30 w-[min(20rem,92%)] overflow-y-auto bg-paper/97 text-ink shadow-2xl">
-          {@render levelPanel()}
-        </aside>
-      {/if}
+      <div class="absolute right-2 bottom-2 flex flex-col overflow-hidden rounded-lg border border-line bg-white">
+        <button class="zoom" onclick={() => zoomAt({ x: cw / 2, y: ch / 2 }, 1.25)} aria-label={te("zoomIn")} title={te("zoomIn")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
+        <button class="zoom border-y border-line" onclick={() => zoomAt({ x: cw / 2, y: ch / 2 }, 0.8)} aria-label={te("zoomOut")} title={te("zoomOut")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg></button>
+        <button class="zoom" onclick={fit} aria-label={te("zoomFit")} title={te("zoomFit")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg></button>
+      </div>
     </div>
 
-    {#if wideR}
-      <aside class="w-72 shrink-0 overflow-y-auto bg-paper/95 text-ink">
+    {#if panelOpen}
+      <aside class="overflow-y-auto border-l border-line bg-paper {wideR ? 'w-80 shrink-0' : 'absolute inset-y-0 right-0 z-40 w-[min(20rem,92%)]'}" data-panel>
         {@render levelPanel()}
       </aside>
     {/if}
@@ -1147,18 +1215,19 @@
   .sel-btn {
     display: flex;
     min-height: 2.75rem;
-    min-width: 2.75rem;
+    min-width: 3.25rem;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 1px;
-    border-radius: 0.6rem;
+    border-radius: 4px;
     padding: 0.2rem 0.35rem;
-    font-size: 0.68rem;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: 0.8125rem;
+    font-weight: 600;
     line-height: 1.05;
     text-align: center;
-    max-width: 4.6rem;
+    max-width: 5.5rem;
   }
   .sel-btn:hover {
     background: rgb(46 110 54 / 0.12);
@@ -1166,5 +1235,20 @@
   .sel-btn :global(svg) {
     width: 1.15rem;
     height: 1.15rem;
+  }
+  .zoom {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+  }
+  .zoom :global(svg) {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

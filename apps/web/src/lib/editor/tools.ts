@@ -8,7 +8,7 @@
 // a free end and close into a loop when it ends on their start.
 //
 // gestureResult() turns a gesture (the points of a press, drag and release)
-// into what it makes: an element, animals or the dog. It is called at every
+// into what it makes: an element, animals, the dog or a bone. It is called at every
 // move for the live preview and once more on release.
 
 import { modern, type Point } from "@iflok/engine";
@@ -20,7 +20,7 @@ type ElementKind = modern.ElementKind;
 type AnimalKind = modern.AnimalKind;
 const { dist, clamp, polyLen, rotPt, closestOnSeg } = modern.geom;
 
-export type Mode = "select" | "hand" | "one" | "many" | "line" | "span" | "pen" | "animal" | "flock" | "dog";
+export type Mode = "select" | "one" | "many" | "line" | "span" | "pen" | "animal" | "flock" | "dog" | "bone";
 export type Variant = "one" | "many" | "straight" | "free";
 
 export interface Row {
@@ -54,7 +54,6 @@ export interface Tool {
 
 const ROW_LIST: Row[] = [
   { id: "select", name: "r_select", tools: ["select"], fx: "fx_deco" },
-  { id: "hand", name: "r_hand", tools: ["hand"], fx: "fx_deco" },
   { id: "broad", name: "r_broad", kind: "tree", sp: "broad", abs: [14, 70], def: [18, 34], tools: ["broad", "broadMany"], fx: "fx_tree" },
   { id: "fir", name: "r_fir", kind: "tree", sp: "fir", abs: [14, 70], def: [16, 30], tools: ["fir", "firMany"], fx: "fx_tree" },
   { id: "bare", name: "r_bare", kind: "tree", sp: "bare", abs: [14, 70], def: [18, 34], tools: ["bare", "bareMany"], fx: "fx_bare" },
@@ -67,7 +66,7 @@ const ROW_LIST: Row[] = [
   { id: "mud", name: "r_mud", kind: "mud", abs: [18, 200], def: [30, 70], tools: ["mud", "muds"], fx: "fx_slow" },
   { id: "hay", name: "r_hay", kind: "hay", abs: [8, 40], def: [12, 18], tools: ["hay"], fx: "fx_deco" },
   { id: "flowers", name: "r_flowers", kind: "flowers", abs: [3, 16], def: [4, 8], tools: ["flowers"], fx: "fx_deco" },
-  { id: "mill", name: "r_mill", kind: "mill", abs: [20, 44], def: [24, 32], tools: ["mill"], fx: "fx_round" },
+  { id: "mill", name: "r_mill", kind: "mill", abs: [20, 80], def: [24, 32], tools: ["mill"], fx: "fx_round" },
   { id: "bridge", name: "r_bridge", kind: "bridge", width: [28, 70, 44], tools: ["bridge"], fx: "fx_bridge" },
   { id: "barn", name: "r_barn", kind: "barn", abs: [28, 80], def: [36, 50], tools: ["barn"], fx: "fx_round" },
   { id: "well", name: "r_well", kind: "well", abs: [12, 32], def: [17, 22], tools: ["well"], fx: "fx_round" },
@@ -81,6 +80,7 @@ const ROW_LIST: Row[] = [
   { id: "washing", name: "r_washing", kind: "washing", tools: ["washing"], fx: "fx_round" },
   { id: "pen", name: "r_pen", kind: "pen", abs: [40, 180], gate: [20, 100, modern.PEN_GATE], tools: ["pen"], fx: "fx_pen" },
   { id: "dog", name: "r_dog", tools: ["dog"], fx: "fx_dog" },
+  { id: "bone", name: "r_bone", tools: ["bone"], fx: "fx_bone" },
   ...modern.ANIMAL_KINDS.map((k): Row => ({
     id: k, name: `an_${k}` as EditorTextKey, animal: k, tools: k === "sheep" ? ["a:sheep", "flock"] : [`a:${k}`],
     fx: modern.STILL_ANIMALS.has(k) ? "fx_still" : modern.OBSTACLE_ANIMALS.has(k) ? "fx_obstacle" : "fx_animal",
@@ -93,7 +93,6 @@ const many = (id: string, row: string, brush?: number): Tool => ({ id, row, mode
 const line = (id: string, row: string, variant: Variant): Tool => ({ id, row, mode: "line", variant });
 const TOOL_LIST: Tool[] = [
   { id: "select", row: "select", mode: "select" },
-  { id: "hand", row: "hand", mode: "hand" },
   one("broad", "broad"), many("broadMany", "broad", 110), one("fir", "fir"), many("firMany", "fir", 110), one("bare", "bare"), many("bareMany", "bare", 110),
   one("rock", "rock"), many("rocks", "rock", 50),
   ...["wall", "fence", "hedge", "stream"].flatMap((k) => [line(k, k, "straight"), line(`${k}Free`, k, "free")]),
@@ -105,6 +104,7 @@ const TOOL_LIST: Tool[] = [
   one("scarecrow", "scarecrow"), one("sign", "sign"), { id: "washing", row: "washing", mode: "span", len: [60, 200], def: [80, 120] },
   { id: "pen", row: "pen", mode: "pen" },
   { id: "dog", row: "dog", mode: "dog" },
+  { id: "bone", row: "bone", mode: "bone" },
   ...modern.ANIMAL_KINDS.map((k): Tool => ({ id: `a:${k}`, row: k, mode: "animal", variant: "one" })),
   { id: "flock", row: "sheep", mode: "flock", variant: "many" },
 ];
@@ -113,18 +113,22 @@ export const TOOLS: Record<string, Tool> = Object.fromEntries(TOOL_LIST.map((t) 
 export interface Group {
   id: string;
   name: EditorTextKey;
+  /** the row whose picture stands for the category */
+  icon: string;
   rows: string[];
 }
+/** the categories of the shelf (D95); hedges and rocks are in two, where one looks for them */
 export const GROUPS: Group[] = [
-  { id: "trees", name: "g_trees", rows: ["broad", "fir", "bare"] },
-  { id: "lines", name: "g_lines", rows: ["rock", "wall", "fence", "hedge"] },
-  { id: "water", name: "g_water", rows: ["stream", "pond", "mud"] },
-  { id: "deco", name: "g_deco", rows: ["hay", "flowers"] },
-  { id: "build", name: "g_build", rows: ["mill", "bridge", "barn", "well", "trough", "cart"] },
-  { id: "objects", name: "g_objects", rows: ["log", "hives", "pumpkins", "scarecrow", "sign", "washing"] },
-  { id: "animals", name: "g_animals", rows: ["pen", "dog", ...modern.ANIMAL_KINDS] },
+  { id: "game", name: "g_game", icon: "pen", rows: ["pen", "dog", "bone"] },
+  { id: "animals", name: "g_animals", icon: "sheep", rows: [...modern.ANIMAL_KINDS] },
+  { id: "nature", name: "g_nature", icon: "broad", rows: ["broad", "fir", "bare", "hedge", "rock", "flowers"] },
+  { id: "water", name: "g_water", icon: "pond", rows: ["stream", "pond", "mud", "bridge"] },
+  { id: "walls", name: "g_walls", icon: "fence", rows: ["wall", "fence", "hedge", "rock"] },
+  { id: "farm", name: "g_farm", icon: "barn", rows: ["barn", "mill", "well", "trough", "cart", "hay", "log", "hives", "pumpkins", "scarecrow", "sign", "washing"] },
 ];
-export const groupOfRow = (row: string): string => GROUPS.find((g) => g.rows.includes(row))?.id ?? "";
+
+/** the one line shown in the options of a tool; hintKey is the whole explanation */
+export const shortHintKey = (t: Tool): EditorTextKey => `s_${t.mode}` as EditorTextKey;
 
 export function hintKey(t: Tool): EditorTextKey {
   if (t.id === "bridge") return "h_bridge";
@@ -219,6 +223,8 @@ function lineEnds(el: Element): [Point, Point] {
 export interface GestureContext {
   elements: Element[];
   scene: modern.Scene;
+  /** size of the level: the points of a bone stay inside it */
+  size: Point;
   /** snapping distance, in points (from the zoom) */
   snap: number;
 }
@@ -300,6 +306,7 @@ export type GestureResult = { label: string; snaps: Point[] } & (
   | { t: "el"; el: Element; replaces?: number }
   | { t: "animals"; animals: modern.AnimalStart[] }
   | { t: "dog"; dog: modern.DogStart }
+  | { t: "bone"; bone: modern.BonusSpec }
 );
 
 /** a light snap of an angle to multiples of 15° */
@@ -310,6 +317,11 @@ export const snap15 = (v: number): number => {
 };
 export const degOf = (v: number): number => Math.round(((((v * 180) / Math.PI) % 360) + 360) % 360) % 360;
 const MIN_LINE = 20;
+/** distance of the four outer points of a bone from the middle one: limits, and the one of a tap */
+const BONE_SPREAD: [number, number] = [30, 600];
+const BONE_TAP = 80;
+/** how far from the edge of the level a point of a bone is kept when placed */
+const BONE_MARGIN = 16;
 
 /** the label pieces are counted with: the model of the element alone */
 const modelOf = (el: Element, passW: number) => modern.generateModel(el, { passW });
@@ -448,6 +460,16 @@ export function gestureResult(g: Gesture, ctx: GestureContext, L: Label): Gestur
     case "dog": {
       const a = g.moved ? modern.normAngle(snap15(Math.atan2(cur.y - g.w0.y, cur.x - g.w0.x))) : modern.normAngle(4.712);
       return { t: "dog", dog: { ...at, a }, label: g.moved ? `${degOf(a)}°` : "", snaps: [] };
+    }
+    case "bone": {
+      // one point in the middle and four around it, the first towards the finger
+      const r = g.moved ? clamp(d, BONE_SPREAD[0], BONE_SPREAD[1]) : BONE_TAP;
+      const a = g.moved ? Math.atan2(cur.y - g.w0.y, cur.x - g.w0.x) : Math.PI / 4;
+      const inside = (x: number, y: number): Point => ({
+        x: Math.round(clamp(x, BONE_MARGIN, ctx.size.x - BONE_MARGIN)), y: Math.round(clamp(y, BONE_MARGIN, ctx.size.y - BONE_MARGIN)),
+      });
+      const points = [inside(at.x, at.y), ...[0, 1, 2, 3].map((i) => inside(at.x + r * Math.cos(a + (i * Math.PI) / 2), at.y + r * Math.sin(a + (i * Math.PI) / 2)))];
+      return { t: "bone", bone: { points }, label: g.moved ? `${Math.round(r)} pt` : "", snaps: [] };
     }
   }
   return none();

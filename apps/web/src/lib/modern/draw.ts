@@ -1185,6 +1185,12 @@ export function drawScenery(c: CanvasRenderingContext2D, scene: Scene, layers: r
   c.lineCap = "butt";
 }
 
+/** a bridge alone, over the animals that pass under it (D89) */
+export function drawBridgeOver(c: CanvasRenderingContext2D, m: modern.BridgeModel): void {
+  for (const layer of ["deco", "shadow", "mid"] as const) drawBridge(c, m, layer);
+  c.lineCap = "butt";
+}
+
 /** does the scenery move (mill sails)? */
 export const animated = (scene: Scene): boolean => scene.models.some((m) => m.kind === "mill");
 
@@ -1235,16 +1241,39 @@ export function drawMeadow(c: CanvasRenderingContext2D, w: number, h: number): v
   c.fillRect(0, 0, w, h);
 }
 
-/** the five points of a bone (bonus), as small marks for the editor */
-export function drawBonePoints(c: CanvasRenderingContext2D, pts: Point[], z: number): void {
-  for (const q of pts) {
-    circ(c, q.x, q.y, 5 / z + 2);
-    c.fillStyle = "rgba(255,248,220,0.85)";
-    c.fill();
-    c.lineWidth = 1.5 / z;
-    c.strokeStyle = INK;
-    c.stroke();
+/** a small bone centred on a point, 2 × s long */
+export function drawBone(c: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  const knobs: [number, number][] = [[-0.7, -0.26], [-0.7, 0.26], [0.7, -0.26], [0.7, 0.26]];
+  c.save();
+  c.translate(x, y);
+  c.rotate(-0.6);
+  c.scale(s, s);
+  // the ink first, a little larger, then the bone: one outline round the five pieces
+  for (const [grow, col] of [[0.11, INK], [0, "#fff6dc"]] as const) {
+    c.fillStyle = col;
+    c.fillRect(-0.7, -0.2 - grow, 1.4, 0.4 + 2 * grow);
+    for (const [kx, ky] of knobs) {
+      circ(c, kx, ky, 0.3 + grow);
+      c.fill();
+    }
   }
+  c.restore();
+}
+
+/** the five points of a bone (bonus) for the editor, joined by a thin dashed line to the first; never too small to see when zoomed out */
+export function drawBonePoints(c: CanvasRenderingContext2D, pts: Point[], z: number): void {
+  c.save();
+  c.setLineDash([3 / z, 5 / z]);
+  c.lineWidth = 1.2 / z;
+  c.strokeStyle = "rgba(255,246,220,0.7)";
+  c.beginPath();
+  for (const q of pts.slice(1)) {
+    c.moveTo(pts[0].x, pts[0].y);
+    c.lineTo(q.x, q.y);
+  }
+  c.stroke();
+  c.restore();
+  for (const q of pts) drawBone(c, q.x, q.y, Math.max(10, 9 / z));
 }
 
 export type { Disc };

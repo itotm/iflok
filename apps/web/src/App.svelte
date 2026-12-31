@@ -2,9 +2,15 @@
   import Home from "./lib/Home.svelte";
   import ClassicApp from "./lib/classic/ClassicApp.svelte";
   import Placeholder from "./lib/Placeholder.svelte";
-  import EditorApp from "./lib/editor/EditorApp.svelte";
   import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
   import { pwa } from "./lib/pwa.svelte.ts";
+
+  // the editor is a file of its own, loaded the first time it is opened (D91); offline it comes from the cache as the rest
+  let editorApp: Promise<typeof import("./lib/editor/EditorApp.svelte")> | null = null;
+  const loadEditor = () => (editorApp ??= import("./lib/editor/EditorApp.svelte").catch((e) => {
+    editorApp = null;
+    throw e;
+  }));
 
   // routes: #home (start page), #classic, #editor (#editor/<level id>), #m/<level> (a level
   // received with a link or a QR code, handled by the editor page; #l/<level> is the
@@ -73,13 +79,23 @@
     {#if page === "home"}
       <Home {go} />
     {:else if page === "editor"}
-      <EditorApp {route} {go} />
+      {#await loadEditor()}
+        <p class="p-8 text-center" role="status">{t("loading")}</p>
+      {:then { default: EditorApp }}
+        <EditorApp {route} {go} />
+      {:catch}
+        <div class="space-y-3 p-8 text-center" role="alert">
+          <p>{t("loadFailed")}</p>
+          <button class="rounded-lg bg-grass px-4 py-2 font-bold text-white" onclick={() => location.reload()}>{t("reload")}</button>
+        </div>
+      {/await}
     {:else}
       <Placeholder title={t("modernTitle")}>{t("modernText")}</Placeholder>
     {/if}
   </main>
 
-  {#if pwa.updateReady}
+  <!-- not over the tools of a level being edited: it waits for the list -->
+  {#if pwa.updateReady && !route.startsWith("editor/")}
     <div class="fixed inset-x-2 bottom-2 z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg bg-ink p-3 text-white shadow-lg" role="status">
       <span class="flex-1 text-sm">{t("updateReady")}</span>
       <button class="rounded-lg bg-hay px-3 py-1 font-bold text-ink" onclick={() => pwa.update()}>{t("updateNow")}</button>

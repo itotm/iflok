@@ -65,6 +65,27 @@ class SpriteImages {
 
 export const sprites = new SpriteImages();
 
+/** the water over the body of an animal in a pond or a stream (D85) */
+const WATER_TINT = "rgba(38,132,214,0.62)";
+const wet = new Map<string, HTMLCanvasElement>();
+
+/** the body of an animal seen through the water: its picture under a blue veil, made once */
+function wetBody(file: string, img: HTMLImageElement): HTMLCanvasElement {
+  let cv = wet.get(file);
+  if (!cv) {
+    cv = document.createElement("canvas");
+    cv.width = img.naturalWidth;
+    cv.height = img.naturalHeight;
+    const c = cv.getContext("2d")!;
+    c.drawImage(img, 0, 0);
+    c.globalCompositeOperation = "source-atop";
+    c.fillStyle = WATER_TINT;
+    c.fillRect(0, 0, cv.width, cv.height);
+    wet.set(file, cv);
+  }
+  return cv;
+}
+
 /** an animal to draw */
 export interface SpriteItem {
   x: number;
@@ -72,7 +93,7 @@ export interface SpriteItem {
   /** heading, radians */
   a: number;
   sprite: Sprite;
-  /** in the water: no shadow */
+  /** in the water: no shadow, the body blue under the surface, the head dry */
   underwater?: boolean;
 }
 
@@ -90,7 +111,7 @@ export function drawSprites(c: CanvasRenderingContext2D, list: SpriteItem[]): vo
       c.save();
       c.translate(s.x + (part === "shadow" ? SHADOW_OFFSET.x : 0), s.y + (part === "shadow" ? SHADOW_OFFSET.y : 0));
       c.rotate(s.a);
-      c.drawImage(img, -half, -half, half * 2, half * 2);
+      c.drawImage(part === "body" && s.underwater ? wetBody(s.sprite.file, img) : img, -half, -half, half * 2, half * 2);
       c.restore();
     }
   }

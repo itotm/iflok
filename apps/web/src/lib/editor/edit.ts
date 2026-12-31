@@ -12,11 +12,8 @@ type Scene = modern.Scene;
 const { dist, clamp, closestOnSeg, pointInPoly, bboxPts, rotPt } = modern.geom;
 const TAU = Math.PI * 2;
 
-/** what is selected: an element by id, an animal or a dog by index */
-export type Sel = { t: "el"; id: number } | { t: "animal"; i: number } | { t: "dog"; i: number };
-
-export const sameSel = (a: Sel | null, b: Sel | null): boolean =>
-  !!a && !!b && a.t === b.t && (a.t === "el" ? a.id === (b as { id: number }).id : a.i === (b as { i: number }).i);
+/** what is selected: an element by id, an animal or a dog by index, one of the five points of a bone */
+export type Sel = { t: "el"; id: number } | { t: "animal"; i: number } | { t: "dog"; i: number } | { t: "bone"; i: number; p: number };
 
 export const elIndex = (level: Level, id: number): number => level.elements.findIndex((e) => e.id === id);
 export const nextId = (level: Level): number => level.elements.reduce((m, e) => Math.max(m, e.id), 0) + 1;
@@ -25,6 +22,7 @@ export const nextId = (level: Level): number => level.elements.reduce((m, e) => 
 export function exists(level: Level, s: Sel | null): s is Sel {
   if (!s) return false;
   if (s.t === "el") return elIndex(level, s.id) >= 0;
+  if (s.t === "bone") return s.p < (level.bonuses[s.i]?.points.length ?? 0);
   return s.t === "animal" ? s.i < level.animals.length : s.i < level.dogs.length;
 }
 
@@ -75,14 +73,27 @@ function hitModel(e: modern.ElementModel, w: Point): number | null {
 /** the radius an animal is picked by (a little more than its body) */
 export const animalPickR = (a: modern.AnimalStart, catalog: Catalog): number => Math.max(9, modern.animalRadius(a.kind, catalog) + 3);
 
-/** what is under a point: animals and the dog first, then the elements from the top one down by priority */
-export function pick(level: Level, scene: Scene, catalog: Catalog, w: Point): Sel | null {
+/** the radius a point of a bone is picked by, at least a fingertip on the screen */
+const bonePickR = (z: number): number => Math.max(12, 16 / z);
+
+/** what is under a point: animals and the dog first, then the points of the bones, then the elements from the top one down by priority */
+export function pick(level: Level, scene: Scene, catalog: Catalog, w: Point, z = 1): Sel | null {
   let best: { s: Sel; pr: number } | null = null;
   for (let i = level.dogs.length - 1; i >= 0; i--) if (dist(w, level.dogs[i]) <= 15) return { t: "dog", i };
   for (let i = level.animals.length - 1; i >= 0; i--) {
     const a = level.animals[i];
     if (dist(w, a) <= animalPickR(a, catalog)) return { t: "animal", i };
   }
+  let bone: Sel | null = null;
+  let bd = bonePickR(z);
+  level.bonuses.forEach((b, i) => b.points.forEach((q, p) => {
+    const d = dist(w, q);
+    if (d <= bd) {
+      bd = d;
+      bone = { t: "bone", i, p };
+    }
+  }));
+  if (bone) return bone;
   for (let i = scene.models.length - 1; i >= 0; i--) {
     const pr = hitModel(scene.models[i], w);
     if (pr !== null && (!best || pr < best.pr)) best = { s: { t: "el", id: scene.models[i].id }, pr };
@@ -104,6 +115,10 @@ export function boxOf(level: Level, scene: Scene, catalog: Catalog, s: Sel): Box
     const i = elIndex(level, s.id);
     return scene.models[i]?.model.bbox ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
   }
+  if (s.t === "bone") {
+    const q = level.bonuses[s.i].points[s.p];
+    return { x0: q.x - 12, y0: q.y - 12, x1: q.x + 12, y1: q.y + 12 };
+  }
   const a = s.t === "animal" ? level.animals[s.i] : level.dogs[s.i];
   const r = s.t === "animal" ? Math.max(12, modern.animalRadius(level.animals[s.i].kind, catalog) + 4) : 14;
   return { x0: a.x - r, y0: a.y - r, x1: a.x + r, y1: a.y + r };
@@ -115,7 +130,7 @@ const hasPts = (p: P): boolean => !!p.pts && p.pts.length > 0;
 
 export type SizeHandle = (Point & { type: "radius"; cx: number; cy: number }) | (Point & { type: "scale"; cx: number; cy: number });
 
-/** the size handle: on the radius for a round element, at the corner of the stroke's box for the others; none for animals */
+/** the size handle: on the radius for a round element, at the corner of the stroke's box for the others; none for animals and bones */
 export function sizeHandle(level: Level, s: Sel): SizeHandle | null {
   if (s.t !== "el") return null;
   const e = level.elements[elIndex(level, s.id)];
@@ -133,6 +148,7 @@ export function sizeHandle(level: Level, s: Sel): SizeHandle | null {
 
 /** the angle a turn changes: the heading of an animal, the entrance of a pen, the turn of the rest */
 export function rotValue(level: Level, s: Sel): number {
+  if (s.t === "bone") return 0;
   if (s.t === "animal") return level.animals[s.i].a;
   if (s.t === "dog") return level.dogs[s.i].a;
   const e = level.elements[elIndex(level, s.id)];
@@ -141,6 +157,7 @@ export function rotValue(level: Level, s: Sel): number {
 const ownAngle = (level: Level, s: Sel): boolean => s.t !== "el" || level.elements[elIndex(level, s.id)]?.kind === "pen";
 
 export function rotCentreOf(level: Level, s: Sel): Point {
+  if (s.t === "bone") return level.bonuses[s.i].points[s.p];
   if (s.t === "animal") return { x: level.animals[s.i].x, y: level.animals[s.i].y };
   if (s.t === "dog") return { x: level.dogs[s.i].x, y: level.dogs[s.i].y };
   return modern.rotCentre(paramsOf(level.elements[elIndex(level, s.id)]));
@@ -158,9 +175,10 @@ export interface RotHandle extends Point {
 /**
  * the turning handle: on a short stalk just outside the selection box, in the
  * direction the element faces (heading, entrance, "up" for the rest), so it
- * turns with it; on the other side when that is off the canvas
+ * turns with it; on the other side when that is off the canvas. A bone has none
  */
-export function rotHandle(level: Level, box: Box, s: Sel, z: number, inView: (p: Point) => boolean): RotHandle {
+export function rotHandle(level: Level, box: Box, s: Sel, z: number, inView: (p: Point) => boolean): RotHandle | null {
+  if (s.t === "bone") return null;
   const v = rotValue(level, s);
   const phi0 = ownAngle(level, s) ? v : v - Math.PI / 2;
   const c = rotCentreOf(level, s);
@@ -213,6 +231,11 @@ function setElement(level: Level, e: Element): Level {
 const clean = (e: Element, p: Record<string, unknown>): Element => ({ ...e, p: modern.cleanParams(e.kind, p) }) as Element;
 
 export function translate(level: Level, s: Sel, dx: number, dy: number): Level {
+  if (s.t === "bone") {
+    // one point at a time, never out of the level
+    const move = (q: Point): Point => ({ x: r10(clamp(q.x + dx, 0, level.size.x)), y: r10(clamp(q.y + dy, 0, level.size.y)) });
+    return { ...level, bonuses: level.bonuses.map((b, i) => (i === s.i ? { ...b, points: b.points.map((q, p) => (p === s.p ? move(q) : q)) } : b)) };
+  }
   if (s.t === "animal") return { ...level, animals: level.animals.map((a, i) => (i === s.i ? { ...a, x: r10(a.x + dx), y: r10(a.y + dy) } : a)) };
   if (s.t === "dog") return { ...level, dogs: level.dogs.map((a, i) => (i === s.i ? { ...a, x: r10(a.x + dx), y: r10(a.y + dy) } : a)) };
   const e = level.elements[elIndex(level, s.id)];
@@ -224,6 +247,7 @@ export function translate(level: Level, s: Sel, dx: number, dy: number): Level {
 }
 
 export function rotate(level: Level, s: Sel, v: number): Level {
+  if (s.t === "bone") return level;
   v = modern.normAngle(v);
   if (s.t === "animal") return { ...level, animals: level.animals.map((a, i) => (i === s.i ? { ...a, a: v } : a)) };
   if (s.t === "dog") return { ...level, dogs: level.dogs.map((a, i) => (i === s.i ? { ...a, a: v } : a)) };
@@ -236,7 +260,7 @@ export function rotate(level: Level, s: Sel, v: number): Level {
 
 /** limits of the radius per kind, for the size handle */
 const RADIUS: Partial<Record<modern.ElementKind, [number, number]>> = {
-  tree: [8, 80], rock: [3, 80], hay: [4, 48], pond: [10, 400], mud: [10, 400], pen: [20, 300], mill: [16, 60], barn: [20, 100],
+  tree: [8, 80], rock: [3, 80], hay: [4, 48], pond: [10, 400], mud: [10, 400], pen: [20, 300], mill: [16, 80], barn: [20, 100],
   well: [8, 40], trough: [10, 44], cart: [12, 44], scarecrow: [14, 48], sign: [10, 40], flowers: [1, 20], hives: [5, 16], pumpkins: [4, 16],
 };
 
@@ -265,7 +289,9 @@ export function resizeGate(level: Level, s: Sel, w: Point, passW: number): Level
   return setElement(level, clean(e, { ...p, o }));
 }
 
+/** a bone goes with all its five points: with fewer the level could not be played */
 export function remove(level: Level, s: Sel): Level {
+  if (s.t === "bone") return { ...level, bonuses: level.bonuses.filter((_, i) => i !== s.i) };
   if (s.t === "animal") return { ...level, animals: level.animals.filter((_, i) => i !== s.i) };
   if (s.t === "dog") return { ...level, dogs: level.dogs.filter((_, i) => i !== s.i) };
   return { ...level, elements: level.elements.filter((e) => e.id !== s.id) };
@@ -273,6 +299,10 @@ export function remove(level: Level, s: Sel): Level {
 
 /** a copy moved by (30, 30); returns the new level and the copy's selection */
 export function duplicate(level: Level, s: Sel): { level: Level; sel: Sel } {
+  if (s.t === "bone") {
+    const points = level.bonuses[s.i].points.map((q) => ({ x: Math.min(q.x + 30, level.size.x), y: Math.min(q.y + 30, level.size.y) }));
+    return { level: { ...level, bonuses: [...level.bonuses, { points }] }, sel: { t: "bone", i: level.bonuses.length, p: s.p } };
+  }
   if (s.t === "animal") {
     const a = level.animals[s.i];
     return { level: { ...level, animals: [...level.animals, { ...a, x: a.x + 30, y: a.y + 30 }] }, sel: { t: "animal", i: level.animals.length } };

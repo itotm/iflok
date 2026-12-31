@@ -182,8 +182,8 @@ export function drawIssues(c: CanvasRenderingContext2D, issues: modern.ModernIss
   c.textBaseline = "alphabetic";
 }
 
-/** the dashed box of the selection, its size, turning and entrance handles */
-export function drawSelection(c: CanvasRenderingContext2D, box: Box, z: number, size: SizeHandle | null, rot: RotHandle, gate: Point | null, turning: boolean): void {
+/** the dashed box of the selection, its size, turning and entrance handles (a bone has none) */
+export function drawSelection(c: CanvasRenderingContext2D, box: Box, z: number, size: SizeHandle | null, rot: RotHandle | null, gate: Point | null, turning: boolean): void {
   c.save();
   c.setLineDash([5 / z, 4 / z]);
   c.lineWidth = 1.3 / z;
@@ -222,6 +222,10 @@ export function drawSelection(c: CanvasRenderingContext2D, box: Box, z: number, 
     c.lineWidth = 2 / z;
     c.strokeStyle = "#1d2a1f";
     c.stroke();
+  }
+  if (!rot) {
+    c.restore();
+    return;
   }
   // the turning handle: a stalk from the box, a round knob with a turning arrow
   c.beginPath();

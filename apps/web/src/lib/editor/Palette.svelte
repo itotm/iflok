@@ -1,120 +1,184 @@
 <script lang="ts">
-  // The palette of the editor (D43): Select and Move view on top, then the
-  // groups, one open at a time (the one with the current tool opens by
-  // itself). A row is a kind: its picture and name choose the half used
-  // last; the two halves on the right are "one" and "many" (or "straight"
-  // and "freehand" for the lines). The animals are a grid of pictures.
+  // The shelf of the editor (D95): a column of categories at the left edge
+  // and, beside it, the drawings of the open one as cards with a large picture
+  // and a name. A tap on the open category closes the shelf. A card is a kind:
+  // one or many, straight or freehand are chosen in the options of the tool.
+  // Where there is room the shelf stands beside the level; on a phone held
+  // upright it opens over it and closes when a card is chosen.
+  import { untrack } from "svelte";
   import { load, save } from "../storage.ts";
-  import { GROUPS, ROWS, TOOLS, groupOfRow, rowState, saveTools } from "./tools.ts";
-  import { drawFlockThumb, drawThumb } from "./thumbs.ts";
-  import { te, type EditorTextKey } from "./texts.ts";
+  import { GROUPS, ROWS, TOOLS, rowState } from "./tools.ts";
+  import { thumb } from "./thumbs.ts";
+  import { te } from "./texts.ts";
 
-  let { tool, onTool, spritesVersion = 0 }: { tool: string; onTool: (t: string) => void; spritesVersion?: number } = $props();
+  let { tool, onTool, docked, spritesVersion = 0 }: { tool: string; onTool: (t: string) => void; docked: boolean; spritesVersion?: number } = $props();
 
-  let openGroup = $state(load<string>("editor.group", "trees"));
-  // the group of a tool chosen elsewhere (keyboard, a selection) opens by itself
+  const known = (id: string): string => (GROUPS.some((g) => g.id === id) ? id : "nature");
+  let group = $state(known(load<string>("editor.group", "nature")));
+  let open = $state(load<boolean>("editor.shelf", true));
+  // over the level the shelf starts closed, and what happens there is not remembered
   $effect(() => {
-    const g = groupOfRow(TOOLS[tool]?.row ?? "");
-    if (g) openGroup = g;
+    open = docked ? load<boolean>("editor.shelf", true) : false;
   });
 
-  function toggle(g: string) {
-    openGroup = openGroup === g ? "" : g;
-    save("editor.group", openGroup);
+  const row = $derived(TOOLS[tool].row);
+  // the category of a tool chosen elsewhere opens by itself
+  $effect(() => {
+    const r = row;
+    untrack(() => {
+      if (r === "select" || GROUPS.find((g) => g.id === group)!.rows.includes(r)) return;
+      group = GROUPS.find((g) => g.rows.includes(r))?.id ?? group;
+    });
+  });
+
+  function toggle(id: string) {
+    open = !(open && group === id);
+    group = id;
+    save("editor.group", group);
+    if (docked) save("editor.shelf", open);
   }
 
-  function choose(t: string) {
-    rowState[TOOLS[t].row].last = t;
-    saveTools();
-    onTool(t);
+  /** a tap on the card in use puts it down */
+  function choose(r: string) {
+    onTool(r === row ? "select" : rowState[r].last);
+    if (!docked) open = false;
   }
-
-  /** draws a row's picture, again when the animal pictures arrive */
-  function thumb(canvas: HTMLCanvasElement, arg: { row: string; s: number; v: number }) {
-    const paint = (a: typeof arg) => (a.row === "flock" ? drawFlockThumb(canvas, a.s) : drawThumb(canvas, a.row, a.s));
-    paint(arg);
-    return { update: paint };
-  }
-
-  const variantKey = (t: string): EditorTextKey => `v_${TOOLS[t].variant ?? "one"}` as EditorTextKey;
-  const currentRow = $derived(TOOLS[tool]?.row ?? "");
 </script>
 
-{#snippet icon(kind: string)}
-  {#if kind === "select"}
-    <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true"><path d="M6 3v16l4-4 3 6 3-1.4-3-6h5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round" /></svg>
-  {:else if kind === "hand"}
-    <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true"><path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10m0-.5V4a1.5 1.5 0 0 1 3 0v6m0-1V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-3 0-4.5-1.5-6.5-4.5L3.3 13a1.5 1.5 0 0 1 2.4-1.8L8 14" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-  {:else if kind === "one"}
-    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor" /></svg>
-  {:else if kind === "many"}
-    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><circle cx="7" cy="15" r="3.6" fill="currentColor" /><circle cx="16" cy="16" r="3" fill="currentColor" /><circle cx="12" cy="7.5" r="3.3" fill="currentColor" /></svg>
-  {:else if kind === "straight"}
-    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d="M5 18 19 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><circle cx="5" cy="18" r="2.4" fill="currentColor" /><circle cx="19" cy="6" r="2.4" fill="currentColor" /></svg>
-  {:else}
-    <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d="M4 17c3-9 6 3 9-4s5-6 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
-  {/if}
-{/snippet}
-
-<nav class="space-y-1 p-2 text-sm select-none" aria-label={te("tools")}>
-  <div class="grid grid-cols-2 gap-1">
-    {#each ["select", "hand"] as t (t)}
-      <button class="flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-2 py-1 text-left font-bold {tool === t ? 'border-grass bg-grass/15 text-grass' : 'border-transparent bg-white/70'}"
-        data-tool={t} aria-pressed={tool === t} onclick={() => onTool(t)}>
-        {@render icon(t)}<span class="leading-tight">{te(ROWS[t].name)}</span></button>
-    {/each}
-  </div>
-
+<nav class="rail" aria-label={te("categories")}>
   {#each GROUPS as g (g.id)}
-    {@const open = openGroup === g.id}
-    <div class="rounded-lg {g.rows.includes(currentRow) ? 'bg-grass/8' : ''}">
-      <button class="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-left font-black text-grass" data-group={g.id} aria-expanded={open} onclick={() => toggle(g.id)}>
-        <span class="flex-1">{te(g.name)}</span>
-        {#if !open}
-          <span class="flex gap-0.5" aria-hidden="true">
-            {#each g.rows.slice(0, 4) as r (r)}<canvas use:thumb={{ row: r, s: 20, v: spritesVersion }} class="h-5 w-5 rounded"></canvas>{/each}
-          </span>
-        {/if}
-        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
-      </button>
-      {#if open && g.id === "animals"}
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1 p-1">
-          {#each g.rows as r (r)}
-            {#each ROWS[r].tools as t (t)}
-              <button class="relative flex aspect-square items-center justify-center rounded-lg border-2 {tool === t ? 'border-grass ring-2 ring-grass/40' : 'border-transparent'}"
-                data-tool={t} title={t === "flock" ? te("r_flock") : te(ROWS[r].name)} aria-label={t === "flock" ? te("r_flock") : te(ROWS[r].name)} aria-pressed={tool === t}
-                onclick={() => choose(t)}>
-                <canvas use:thumb={{ row: t === "flock" ? "flock" : r, s: 40, v: spritesVersion }} class="h-10 w-10 rounded"></canvas>
-                {#if t === "flock"}<span class="absolute right-0 bottom-0 rounded-full bg-white/90 text-grass">{@render icon("many")}</span>{/if}
-              </button>
-            {/each}
-          {/each}
-        </div>
-        <p class="px-2 pb-1 text-xs text-ink/70">{g.rows.includes(currentRow) ? (tool === "flock" ? te("r_flock") : te(ROWS[currentRow].name)) : te("touchAnimal")}</p>
-      {:else if open}
-        <div class="space-y-0.5 p-1">
-          {#each g.rows as r (r)}
-            {@const R = ROWS[r]}
-            {@const pair = R.tools.length === 2}
-            <div class="flex items-stretch gap-1 rounded-lg {currentRow === r ? 'bg-grass/15 ring-2 ring-grass' : 'bg-white/60'}" data-row={r}>
-              <button class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left font-bold" data-tool={pair ? undefined : R.tools[0]}
-                title={pair ? `${te(R.name)}: ${te(variantKey(rowState[r].last))}` : te(R.name)} onclick={() => choose(rowState[r].last)}>
-                <canvas use:thumb={{ row: r, s: 36, v: spritesVersion }} class="h-9 w-9 shrink-0 rounded"></canvas>
-                <span class="leading-tight">{te(R.name)}</span>
-              </button>
-              {#if pair}
-                <span class="flex shrink-0 overflow-hidden rounded-lg border border-grass/30">
-                  {#each R.tools as t (t)}
-                    <button class="flex w-10 items-center justify-center {tool === t ? 'bg-grass text-white' : 'text-grass'}" data-tool={t}
-                      title="{te(R.name)}: {te(variantKey(t))}" aria-label="{te(R.name)}: {te(variantKey(t))}" aria-pressed={tool === t} onclick={() => choose(t)}>
-                      {@render icon(TOOLS[t].variant ?? "one")}</button>
-                  {/each}
-                </span>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </div>
+    {@const on = open && group === g.id}
+    <button class="cat" class:on data-group={g.id} aria-expanded={on} onclick={() => toggle(g.id)}>
+      <canvas use:thumb={{ row: g.icon, s: 44, v: spritesVersion }} aria-hidden="true"></canvas>
+      <span>{te(g.name)}</span>
+    </button>
   {/each}
 </nav>
+{#if open}
+  <div class="shelf" class:over={!docked} data-shelf={group}>
+    {#key group}
+      <div class="cards" role="group" aria-label={te(GROUPS.find((g) => g.id === group)!.name)}>
+        {#each GROUPS.find((g) => g.id === group)!.rows as r (r)}
+          <button class="card" class:on={row === r} data-row={r} aria-pressed={row === r} onclick={() => choose(r)}>
+            <canvas use:thumb={{ row: r, s: 80, v: spritesVersion }} aria-hidden="true"></canvas>
+            <span>{te(ROWS[r].name)}</span>
+          </button>
+        {/each}
+      </div>
+    {/key}
+  </div>
+{/if}
+
+<style>
+  .rail, .shelf {
+    --card: 80px;
+    flex: none;
+    background: var(--color-paper);
+    border-right: 1px solid var(--color-line);
+    overflow-y: auto;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .rail {
+    display: flex;
+    width: 92px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 6px;
+    scrollbar-width: none;
+  }
+  .cat, .card {
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: white;
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .cat {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    font-size: 14px;
+  }
+  .cat canvas {
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+  }
+  .shelf {
+    padding: 10px;
+    scrollbar-width: thin;
+  }
+  .shelf.over {
+    position: absolute;
+    inset: 0 auto 0 72px;
+    z-index: 30;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, var(--card));
+    gap: 10px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-size: 13px;
+  }
+  .card canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .card span {
+    display: flex;
+    width: 100%;
+    min-height: 34px;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 2px;
+    text-align: center;
+  }
+  .cat.on, .card.on {
+    border-color: var(--color-grass);
+    background: var(--color-grass);
+    color: white;
+  }
+  .card.on {
+    outline: 2px solid var(--color-grass);
+  }
+  /* phones: smaller pictures, so that the six categories fit a phone held sideways */
+  @media (max-width: 700px), (max-height: 500px) {
+    .rail, .shelf {
+      --card: 64px;
+    }
+    .rail {
+      width: 72px;
+      gap: 3px;
+      padding: 4px;
+    }
+    .cat {
+      gap: 1px;
+      padding: 3px 0;
+      font-size: 13px;
+    }
+    .cat canvas {
+      width: 30px;
+      height: 30px;
+    }
+    .shelf {
+      padding: 6px;
+    }
+    .cards {
+      gap: 6px;
+    }
+    .card {
+      font-size: 12px;
+    }
+  }
+</style>

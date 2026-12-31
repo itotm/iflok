@@ -16,6 +16,17 @@ import type { Tilt } from "./classic/tilt.ts";
  */
 export const canvasPixelsPerPoint = (cssScale: number): number => Math.min(2, cssScale * (window.devicePixelRatio || 1));
 
+/**
+ * What a modern level shows of itself, in points, on a screen of w × h CSS
+ * pixels: all of the screen. The short side is 320 points on a phone, as in
+ * 2010, and up to 480 on larger screens, which see more of the level.
+ */
+export function modernView(w: number, h: number): { view: Point; scale: number } {
+  const short = Math.max(1, Math.min(w, h));
+  const scale = short / Math.min(480, Math.max(320, short / 1.7));
+  return { view: { x: w / scale, y: h / scale }, scale };
+}
+
 /** keys that move the dog: arrows and WASD */
 export const isMoveKey = (key: string): boolean => key.startsWith("Arrow") || "wasd".includes(key);
 

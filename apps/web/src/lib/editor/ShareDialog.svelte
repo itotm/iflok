@@ -112,7 +112,7 @@
   const localOnly = location.hostname === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || location.hostname.endsWith(".local");
 </script>
 
-<dialog bind:this={dialog} class="m-auto max-h-[96dvh] w-[min(32rem,94vw)] overflow-y-auto rounded-xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-black/50" onclose={onClose}>
+<dialog bind:this={dialog} class="m-auto max-h-[96dvh] w-[min(32rem,94vw)] overflow-y-auto rounded-lg border border-line bg-paper p-0 text-ink backdrop:bg-black/50" onclose={onClose}>
   <div class="space-y-4 p-5">
     <div class="flex items-start gap-3">
       <h2 class="flex-1 text-lg font-black text-grass">{single ? te("shareTitle", title) : te("shareAllTitle")}</h2>
