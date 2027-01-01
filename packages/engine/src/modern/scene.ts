@@ -19,7 +19,7 @@ import { levelPassWidths } from "./animals.ts";
 
 export interface Scene {
   /** passable width per animal class present, and the smallest and largest (dog included) */
-  widths: { min: number; max: number; byKind: Map<AnimalKind, number> };
+  widths: { min: number; max: number; all?: number[]; byKind: Map<AnimalKind, number> };
   models: ElementModel[];
   footprint: Footprint;
 }
@@ -27,6 +27,6 @@ export interface Scene {
 export function buildScene(level: ModernLevel, classic: Catalog): Scene {
   const widths = levelPassWidths(level, classic);
   const models = generateModels(level.elements, { passW: widths.max });
-  const footprint = buildFootprint(models, level.elements.map((e) => e.look), widths);
+  const footprint = buildFootprint(models, level.elements.map((e) => e.look), widths, level.size);
   return { widths, models, footprint };
 }

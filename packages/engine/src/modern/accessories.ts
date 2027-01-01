@@ -15,7 +15,7 @@ import type { Point } from "../level.ts";
 import { atan2, cos, pow, sin } from "../detmath.ts";
 import type { BridgeParams, HivesParams, MillParams, PumpkinsParams, RoundParams, SpanParams } from "./format.ts";
 import type { ModelBase, RawFoot } from "./foot.ts";
-import { TAU, asin, bboxPts, chaikin, clamp, closestOnSeg, dist, len, polyLen, resample, ringOf, sampler } from "./geom.ts";
+import { TAU, asin, bboxPts, chaikin, clamp, closestOnSeg, convexHull, dist, len, polyLen, resample, ringOf, sampler } from "./geom.ts";
 import { hsl, pickOf, rng, rr, subSeed, type Rnd } from "./random.ts";
 import { scatter } from "./nature.ts";
 
@@ -528,19 +528,22 @@ export function genCart(p: RoundParams, shape: number, look: number): CartModel 
 // ---------------------------------------------------------------- fallen log
 
 /**
- * a fallen log from end to end: bark with long cracks, the cut ends with their
- * rings (one may be hollow), knots, stubs of branches, moss, sometimes
- * mushrooms. Footprint: one capsule
+ * a fallen log seen from above and a little from the front, as the sign and
+ * the barn: a round bark body, and the cut face of one end only, the nearer
+ * one, as a narrow ellipse with its rings (or hollow); the other end is just
+ * the bark curving away. Long grooves, a light streak along the top, the
+ * stump of a branch or two, a cushion of moss, sometimes mushrooms.
+ * Footprint: one capsule
  */
 export interface LogModel extends ModelBase {
   L: number;
   R: number;
   outline: Point[];
-  ends: { disc: Point[]; rings: Point[][]; c: Point; hollow: boolean }[];
-  bark: Shade;
-  cracks: Point[][];
-  knots: Disc[];
-  stubs: { q: Point[]; end: Disc }[];
+  face: { rim: Point[]; wood: Point[]; rings: Point[][]; hole: Point[] | null; crack: [Point, Point] };
+  bark: Shade & { streak: string; groove: string };
+  grooves: Point[][];
+  streaks: Point[][];
+  stubs: { q: Point[]; cut: Point[] }[];
   moss: Point[][];
   shrooms: Disc[];
   shroomCol: string;
@@ -550,137 +553,197 @@ export interface LogModel extends ModelBase {
 export function genLog(p: SpanParams, shape: number, look: number): LogModel {
   const sr = rng(shape);
   const lr = rng(look);
-  const { L, F } = spanFrame(p);
+  const { c, ux, uy, L } = spanFrame(p);
   const hl = L / 2;
   const R = clamp(L * 0.11, 6, 12) * rr(sr, 0.85, 1.12);
   const taper = rr(sr, 0.88, 1);
-  const cap = 0.85;
-  const A = -hl + cap * R;
-  const B = hl - cap * R * taper;
-  const rAt = (x: number) => R * (1 - ((1 - taper) * (x - A)) / (B - A || 1));
-  const side = (sd: number) => {
-    const out: Point[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const x = A + ((B - A) * i) / 12;
-      out.push(F(x, sd * (rAt(x) - (i && i < 12 ? rr(lr, 0, 0.7) : 0))));
-    }
-    return out;
+  // the near end is the lower one on the screen, once the element is turned; a level log shows either
+  const rot = p.rot ?? 0;
+  const slope = ux * sin(rot) + uy * cos(rot);
+  const coin = lr() < 0.5;
+  const flip = Math.abs(slope) < 0.2 ? coin : slope < 0;
+  const F = flip ? frame(c, -ux, -uy) : frame(c, ux, uy);
+  // how open the cut face is: a narrow ellipse, rounder when the log points at who looks
+  const sq = 0.4 + 0.22 * Math.abs(slope);
+  const A = -hl + sq * R;
+  const B = hl - sq * R;
+  const rAt = (x: number) => R * (taper + ((1 - taper) * (x - A)) / (B - A || 1)); // the near end is the thick one
+  const arc = (x: number, r: number, from: number, to: number, n: number) =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const t = from + ((to - from) * i) / n;
+      return F(x + cos(t) * r * sq, sin(t) * r);
+    });
+  const ring = (k: number, dx = 0) => arc(B + dx, rAt(B) * k, 0, TAU, 26).slice(0, -1);
+  const side = (sd: number) => Array.from({ length: 11 }, (_, i) => {
+    const x = A + ((B - A) * (i + 0.5)) / 11;
+    return F(x, sd * (rAt(x) + rr(lr, -0.55, 0.35)));
+  });
+  const outline = [...arc(A, rAt(A), Math.PI / 2, (3 * Math.PI) / 2, 10), ...side(-1), ...arc(B, rAt(B), -Math.PI / 2, Math.PI / 2, 12), ...side(1).reverse()];
+  const ca = rr(lr, -2.4, -0.7);
+  const hollow = lr() < 0.3;
+  const face: LogModel["face"] = {
+    rim: ring(1), wood: ring(0.82), rings: hollow ? [] : [ring(0.58), ring(0.33)], hole: hollow ? ring(0.52) : null,
+    crack: [F(B + cos(ca) * R * sq * 0.12, sin(ca) * R * 0.12), F(B + cos(ca) * R * sq * 0.78, sin(ca) * R * 0.78)],
   };
-  const capPts = (x: number, r: number, from: number, to: number) => {
-    const out: Point[] = [];
-    for (let i = 1; i < 10; i++) {
-      const t = from + ((to - from) * i) / 10;
-      out.push(F(x + cos(t) * r * cap, sin(t) * r));
+  const h = rr(lr, 22, 30);
+  const sat = rr(lr, 34, 44);
+  const li = rr(lr, 35, 41);
+  const bark = { light: hsl(h, sat, li), dark: hsl(h - 2, sat, li - 14), streak: hsl(h + 4, sat - 4, li + 11), groove: hsl(h - 4, sat, li - 24) };
+  // bark furrows: rows of broken lines, closer together towards the sides, as on a round body
+  const grooves: Point[][] = [];
+  const end = B - rAt(B) * sq * 0.2;
+  for (const row of [-0.62, -0.2, 0.28, 0.7]) {
+    let x = A + rr(lr, -0.1, 0.5) * R;
+    while (x < end - 5) {
+      const x1 = Math.min(end - 2, x + rr(lr, 9, 24));
+      if (x1 - x > 4) grooves.push(handLine(F(x, (row + rr(lr, -0.07, 0.07)) * rAt(x)), F(x1, (row + rr(lr, -0.07, 0.07)) * rAt(x1)), lr, 0.45, 5));
+      x = x1 + rr(lr, 3, 8);
     }
-    return out;
-  };
-  const top = side(-1);
-  const bot = side(1).reverse();
-  const outline = [...top, ...capPts(B, rAt(B), -Math.PI / 2, Math.PI / 2), ...bot, ...capPts(A, R, Math.PI / 2, (3 * Math.PI) / 2)];
-  const discAt = (x: number, r: number) => Array.from({ length: 20 }, (_, i) => F(x + cos((i / 20) * TAU) * r * cap, sin((i / 20) * TAU) * r));
-  const ends = [{ x: B, r: rAt(B) }, { x: A, r: R }].map((en, i) => ({
-    disc: discAt(en.x, en.r - 0.2), rings: [0.68, 0.4].map((fr) => discAt(en.x, (en.r - 0.2) * fr)), c: F(en.x, 0), hollow: i === 0 && lr() < 0.4,
-  }));
-  const barkH = rr(lr, 22, 32);
-  const barkL = rr(lr, 24, 33);
-  const cracks = Array.from({ length: 3 + Math.floor(lr() * 3) }, () => {
-    const y = rr(lr, -0.7, 0.7) * R * 0.8;
-    const x0 = rr(lr, A, B - 10);
-    const x1 = Math.min(B, x0 + rr(lr, 10, (B - A) * 0.6));
-    return handLine(F(x0, y), F(x1, y + (lr() - 0.5) * 2), lr, 0.5, 5);
+  }
+  const streaks: Point[][] = [];
+  for (let x = A + R * 0.4; x < end - 8;) {
+    const x1 = Math.min(end - 3, x + rr(lr, 8, 20));
+    const up = ux * cos(rot) - uy * sin(rot) > 0 !== flip ? -1 : 1; // the side towards the light
+    streaks.push(handLine(F(x, up * 0.42 * rAt(x)), F(x1, up * 0.42 * rAt(x1)), lr, 0.3, 5));
+    x = x1 + rr(lr, 6, 14);
+  }
+  const nStub = L < 46 ? 1 : 1 + Math.floor(sr() * 2);
+  const stubs = Array.from({ length: nStub }, (_, i) => {
+    const x = A + (B - A) * (nStub === 1 ? rr(lr, 0.3, 0.62) : i ? rr(lr, 0.6, 0.74) : rr(lr, 0.2, 0.38));
+    const sd = (i % 2 === 0) === coin ? -1 : 1;
+    const w = R * rr(lr, 0.24, 0.3);
+    const y0 = rAt(x) * 0.72;
+    const y1 = rAt(x) + R * rr(lr, 0.34, 0.5);
+    const lean = R * rr(lr, 0.25, 0.5);
+    const tip = Array.from({ length: 12 }, (_, k) => F(x + lean + cos((k / 12) * TAU) * w, sd * (y1 + sin((k / 12) * TAU) * w * 0.55)));
+    return { q: [F(x - w * 1.5, sd * y0), F(x + lean - w, sd * y1), F(x + lean + w, sd * y1), F(x + w * 1.3, sd * y0)], cut: tip };
   });
-  const knots = Array.from({ length: Math.floor(lr() * 3) }, () => ({ ...F(rr(lr, A + 4, B - 4), rr(lr, -0.5, 0.5) * R), r: rr(lr, 1, 1.8) }));
-  const stubs = Array.from({ length: Math.floor(rr(sr, 0, 3)) }, () => {
-    const x = rr(lr, A + 6, B - 6);
-    const sd = lr() < 0.5 ? -1 : 1;
-    const w = rr(lr, 1.6, 2.4);
-    const r0 = rAt(x) - 1;
-    return { q: [F(x - w, sd * r0), F(x + w, sd * r0), F(x + w * 0.8, sd * (r0 + 2.6)), F(x - w * 0.8, sd * (r0 + 2.6))], end: { ...F(x, sd * (r0 + 2.6)), r: w * 0.8 } };
+  const moss = Array.from({ length: lr() < 0.75 ? (L > 80 && lr() < 0.6 ? 2 : 1) : 0 }, (_, i) => {
+    const x = A + (B - A) * (i ? rr(lr, 0.68, 0.8) : rr(lr, 0.12, 0.5));
+    const rx = R * rr(lr, 0.6, 1);
+    const y = rr(lr, -0.4, 0.05) * R;
+    const ph = lr() * TAU;
+    // round swellings with soft notches between them
+    return Array.from({ length: 40 }, (_, k) => {
+      const t = (k / 40) * TAU;
+      const f = 0.84 + 0.2 * Math.abs(sin(t * 3.5 + ph * 0.5 + 0.35 * sin(t)));
+      return F(x + cos(t) * rx * f, y + sin(t) * R * 0.4 * f);
+    });
   });
-  const moss = Array.from({ length: Math.floor(lr() * 4) }, () => {
-    const x = rr(lr, A + 3, B - 3);
-    const y = -rr(lr, 0.2, 0.75) * R;
-    const r = rr(lr, 1.4, 3);
-    return ringOf(F(x, y), r, 9).map((q) => ({ x: q.x + (lr() - 0.5) * r * 0.5, y: q.y + (lr() - 0.5) * r * 0.5 }));
-  });
-  const shrooms = lr() < 0.3 ? Array.from({ length: 2 + Math.floor(lr() * 2) }, () => {
-    const x = rr(lr, A + 4, B - 4);
-    const sd = lr() < 0.5 ? -1 : 1;
-    return { ...F(x, sd * (rAt(x) - 0.6)), r: rr(lr, 1, 1.6) };
-  }) : [];
-  const shroomCol = lr() < 0.5 ? "#e8432e" : "#f3ead8";
+  const mx = A + (B - A) * rr(lr, 0.55, 0.64);
+  const shrooms = lr() < 0.35 ? [[0, 0.78, 0.32], [0.62, 0.9, 0.24]].map(([dx, y, r]) => ({ ...F(mx + dx * R, y * rAt(mx) * (coin ? 1 : -1)), r: r * R })) : [];
   return {
-    L, R, outline, ends, bark: { light: hsl(barkH, rr(lr, 30, 42), barkL + 10), dark: hsl(barkH, rr(lr, 30, 42), barkL - 6) },
-    cracks, knots, stubs, moss, shrooms, shroomCol, axis: [F(-hl + R, 0), F(hl - R, 0)],
+    L, R, outline, face, bark, grooves, streaks, stubs, moss, shrooms, shroomCol: lr() < 0.5 ? "#d9a05a" : "#efe2c4",
+    axis: [F(-hl + R, 0), F(hl - R, 0)],
     foot: [{ t: "capsule", a: F(-hl + R, 0), b: F(hl - R, 0), r: R }],
-    bbox: bboxPts(outline, 5),
+    bbox: bboxPts([...outline, ...stubs.flatMap((q) => q.cut)], 4),
   };
 }
 
 // ---------------------------------------------------------------- scarecrow
 
 /**
- * a scarecrow from above, of few big parts: a broad straw hat, the arms as a
- * long thick bar of sleeves with straw tufts at the ends, the shirt hanging
- * down as the short arm of a cross and a tuft under it. Everything but the
- * post is above the animals; the post (under the hat) is the footprint
+ * a scarecrow standing on its post, in the three-quarter view of the sign: a
+ * sack head with a stitched smile under a straw hat, open arms with straw
+ * hands, a ragged shirt with a patch. The foot of the post is the footprint;
+ * the figure rises from it, above the animals
  */
 export interface ScarecrowModel extends ModelBase {
   x: number;
   y: number;
-  r: number;
-  post: Disc;
-  arms: Point[];
-  torso: Point[];
-  tufts: Point[][];
+  /** not `r`: the box of a turned model would take it for a disc around the foot */
+  size: number;
+  post: Disc & { top: Point };
+  /** straw under the clothes: hands, hem, neck, hair */
+  straw: Point[][];
+  hair: Point[][];
   strawCol: Shade;
+  torso: Point[];
+  sleeves: Point[][];
   shirt: Shade;
-  hat: { c: Point; r: number; crown: number; light: string; dark: string; band: string };
-  patch: { q: Point[]; col: string } | null;
-  stick: [Point, Point];
+  buttons: Disc[];
+  patch: { q: Point[]; col: string; seams: [Point, Point][] };
+  head: Point[];
+  sack: Shade;
+  eyes: Disc[];
+  nose: Point[];
+  smile: Point[];
+  stitches: [Point, Point][];
+  hat: { brim: Point[]; crown: Point[]; band: Point[]; light: string; dark: string; bandCol: string };
+  /** what the figure covers: for the shadow and for picking it */
+  hull: Point[];
 }
 
 export function genScarecrow(p: RoundParams, shape: number, look: number): ScarecrowModel {
   const sr = rng(shape);
   const lr = rng(look);
   const R = p.r;
-  const F = frame(p, 1, 0);
-  const shirtH = pickOf(lr, [[0, 66, 46], [214, 55, 48], [120, 40, 38], [44, 80, 52], [280, 35, 46], [18, 66, 48], [190, 55, 42]]);
-  const shirt = { light: hsl(shirtH[0], shirtH[1], shirtH[2]), dark: hsl(shirtH[0], shirtH[1], shirtH[2] - 16) };
-  const sw = R * rr(sr, 0.19, 0.22);
-  const sl = R * rr(sr, 0.66, 0.72);
-  const tw = R * rr(sr, 0.26, 0.3);
-  const tb = R * rr(sr, 0.56, 0.64);
-  const arms = handPoly([F(-sl, -sw), F(sl, -sw), F(sl, sw), F(-sl, sw)], lr, 0.3, 5);
-  const torso = handPoly([F(-tw, -sw * 0.6), F(tw, -sw * 0.6), F(tw * 1.12, tb), F(-tw * 1.12, tb)], lr, 0.3, 5);
-  const tuft = (cx: number, cy: number, rad: number, dirx: number, diry: number) => {
-    const pts: Point[] = [];
-    for (let i = 0; i < 14; i++) {
-      const t = (i / 14) * TAU;
-      const out = Math.max(0, cos(t) * dirx + sin(t) * diry);
-      const fr = (i % 2 ? 0.7 : 1) * (0.75 + out * 0.55);
-      pts.push(F(cx + cos(t) * rad * fr, cy + sin(t) * rad * fr));
+  const F0 = frame(p, 1, 0);
+  const F: Frame = (x, y) => F0(x * R, y * R); // in units of R, y up is negative
+  const oval = (x: number, y: number, rx: number, ry: number, n = 24) => Array.from({ length: n }, (_, i) => F(x + cos((i / n) * TAU) * rx, y + sin((i / n) * TAU) * ry));
+  /** a bundle of straw from a point: pointed blades opened around a direction */
+  const bundle = (x: number, y: number, dir: number, half: number, l: number, w: number, n: number) => {
+    const out = [F(x + cos(dir - Math.PI / 2) * w, y + sin(dir - Math.PI / 2) * w)];
+    for (let i = 0; i < n; i++) {
+      const t = dir - half + (2 * half * i) / (n - 1);
+      const k = l * rr(lr, 0.82, 1.1);
+      out.push(F(x + cos(t) * k, y + sin(t) * k));
+      if (i < n - 1) out.push(F(x + cos(t + half / (n - 1)) * l * 0.55, y + sin(t + half / (n - 1)) * l * 0.55));
     }
-    return pts;
+    out.push(F(x + cos(dir + Math.PI / 2) * w, y + sin(dir + Math.PI / 2) * w));
+    return out;
   };
-  const tr = R * rr(sr, 0.24, 0.28);
-  const hayHue = rr(lr, 42, 48);
-  const tufts = [tuft(-sl - tr * 0.45, 0, tr, -1, 0), tuft(sl + tr * 0.45, 0, tr, 1, 0), tuft(0, tb + tr * 0.4, tr * 0.9, 0, 1)];
-  const strawCol = { light: hsl(hayHue, 70, 62), dark: hsl(hayHue - 4, 60, 34) };
-  const hatR = R * rr(sr, 0.4, 0.46);
-  const hc = F(0, -sw * 0.3);
-  const hatH = pickOf(lr, [[44, 64, 60], [40, 55, 52], [28, 40, 34], [0, 0, 24]]);
-  const hat = { c: hc, r: hatR, crown: hatR * 0.56, light: hsl(hatH[0], hatH[1], hatH[2]), dark: hsl(hatH[0], hatH[1], hatH[2] - 18), band: hsl(pickOf(lr, [0, 214, 120, 30]), 60, 38) };
-  let patch: ScarecrowModel["patch"] = null;
-  if (lr() < 0.5) {
-    patch = { q: handPoly(rectL(F, sl * 0.45 - sw * 0.7, -sw * 0.7, sl * 0.45 + sw * 0.7, sw * 0.7), lr, 0.2, 3), col: hsl((shirtH[0] + 180) % 360, 45, 55) };
-    if (lr() < 0.5) patch.q = patch.q.map((q) => ({ x: 2 * p.x - q.x, y: q.y })); // on the other arm
-  }
-  const post = { x: p.x, y: p.y, r: 3.2 };
+  const shoulder = -1.16;
+  const hem = -0.5;
+  const reach = rr(sr, 0.7, 0.78);
+  const droop = [rr(sr, -0.06, 0.1), rr(sr, -0.06, 0.1)];
+  const lean = rr(sr, -0.05, 0.05); // the head, a little to one side
+  const shirtH = pickOf(lr, [[2, 62, 46], [212, 48, 46], [16, 68, 48], [268, 30, 46], [186, 44, 38]]);
+  const shirt = { light: hsl(shirtH[0], shirtH[1], shirtH[2]), dark: hsl(shirtH[0], shirtH[1], shirtH[2] - 14) };
+  const sleeves = [-1, 1].map((d, i) => {
+    const ye = shoulder + 0.05 + droop[i];
+    return [F(d * 0.1, shoulder - 0.07), F(d * reach, ye - 0.13), F(d * (reach + 0.03), ye), F(d * reach, ye + 0.15), F(d * 0.2, shoulder + 0.25), F(d * 0.1, shoulder + 0.2)];
+  });
+  const hemPts: Point[] = [];
+  for (let i = 0; i <= 8; i++) hemPts.push(F(0.33 - (0.66 * i) / 8, hem + (i % 2 ? -0.07 : 0.03) + rr(lr, -0.02, 0.02)));
+  const torso = [F(-0.2, shoulder - 0.08), F(0.2, shoulder - 0.08), F(0.27, shoulder + 0.2), ...hemPts, F(-0.27, shoulder + 0.2)];
+  const straw = [
+    bundle(-reach + 0.02, shoulder + 0.06 + droop[0], Math.PI, 0.75, 0.32, 0.09, 5),
+    bundle(reach - 0.02, shoulder + 0.06 + droop[1], 0, 0.75, 0.32, 0.09, 5),
+    bundle(0, hem - 0.1, Math.PI / 2, 0.85, 0.34, 0.2, 7),
+  ];
+  const hy = -1.52;
+  const hair = [bundle(lean - 0.2, hy - 0.06, Math.PI * 0.86, 0.5, 0.26, 0.1, 4), bundle(lean + 0.2, hy - 0.06, Math.PI * 0.14, 0.5, 0.26, 0.1, 4), bundle(0, shoulder - 0.14, Math.PI / 2, 1.1, 0.24, 0.16, 6)];
+  const head = oval(lean, hy, 0.29, 0.3);
+  const eyes = [-0.115, 0.115].map((x) => ({ ...F(lean + x, hy - 0.02), r: R * 0.05 }));
+  const nose = [F(lean - 0.045, hy + 0.05), F(lean + 0.045, hy + 0.05), F(lean, hy + 0.13)];
+  const mouth = (t: number) => [lean + t * 0.17, hy + 0.2 - t * t * 0.07];
+  const smile = Array.from({ length: 9 }, (_, i) => F(mouth(-1 + i / 4)[0], mouth(-1 + i / 4)[1]));
+  const stitches = [-0.66, 0, 0.66].map((t): [Point, Point] => [F(mouth(t)[0], mouth(t)[1] - 0.04), F(mouth(t)[0], mouth(t)[1] + 0.04)]);
+  const tip = rr(sr, -0.1, 0.1);
+  const by = hy - 0.19;
+  const hatH = pickOf(lr, [[43, 66, 58], [38, 56, 50], [26, 42, 36]]);
+  const hat = {
+    brim: oval(lean, by, 0.54, 0.12, 30),
+    crown: chaikin([F(lean - 0.29, by + 0.03), F(lean - 0.23, by - 0.3), F(lean - 0.12 + tip, by - 0.42), F(lean + 0.14 + tip, by - 0.39), F(lean + 0.24, by - 0.28), F(lean + 0.29, by + 0.03), F(lean, by + 0.08)], 2, true),
+    band: [F(lean - 0.275, by - 0.08), F(lean, by - 0.035), F(lean + 0.275, by - 0.08), F(lean + 0.265, by - 0.17), F(lean, by - 0.125), F(lean - 0.265, by - 0.17)],
+    light: hsl(hatH[0], hatH[1], hatH[2]), dark: hsl(hatH[0] - 3, hatH[1], hatH[2] - 17), bandCol: hsl(pickOf(lr, [0, 214, 130]), 55, 36),
+  };
+  const px = lr() < 0.5 ? -0.13 : 0.13;
+  const py = hem - 0.19;
+  const P = (x: number, y: number) => F(px + x, py + y);
+  const patch: ScarecrowModel["patch"] = {
+    q: [P(-0.085, -0.08), P(0.09, -0.095), P(0.085, 0.085), P(-0.095, 0.075)], col: hsl((shirtH[0] + 170) % 360, 42, 58),
+    seams: [[P(-0.12, -0.03), P(-0.06, -0.03)], [P(-0.12, 0.04), P(-0.06, 0.04)], [P(0.06, -0.03), P(0.12, -0.03)], [P(0.06, 0.04), P(0.12, 0.04)]],
+  };
+  const buttons = [0.12, 0.3].map((y) => ({ ...F(0, shoulder + y), r: R * 0.035 }));
+  const hull = convexHull([...hat.brim, ...hat.crown, ...straw.flat(), ...torso]).map((q) => ({ x: q.x, y: q.y }));
   return {
-    x: p.x, y: p.y, r: R, post, arms, torso, tufts, strawCol, shirt, hat, patch, stick: [F(-sl, 0), F(sl, 0)],
+    x: p.x, y: p.y, size: R, post: { x: p.x, y: p.y, r: Math.max(2.6, R * 0.1), top: F(0, hem - 0.05) },
+    straw, hair, strawCol: { light: hsl(46, 74, 62), dark: hsl(40, 62, 44) }, torso, sleeves, shirt, buttons, patch,
+    head, sack: { light: hsl(36, 48, 74), dark: hsl(32, 40, 57) }, eyes, nose, smile, stitches, hat, hull,
     foot: [{ t: "circle", x: p.x, y: p.y, r: 3.5 }],
-    bbox: bboxPts([...tufts.flat(), { ...hc, r: hatR + 3 }], 3),
+    bbox: bboxPts([...hull, { x: p.x, y: p.y, r: 4 }], 3),
   };
 }
 
@@ -916,20 +979,30 @@ export function genTrough(p: RoundParams, shape: number, look: number): TroughMo
 
 // ---------------------------------------------------------------- pumpkins
 
-/** pumpkins on their vines: one with a big leaf on a tap, a patch along the stroke on a drag. Low: no footprint */
+/**
+ * pumpkins on their vines: one with its leaves on a tap, a patch along the
+ * stroke on a drag. Squat bodies of five swollen lobes seen a little from the
+ * front, a thick bent stalk on top, lobed leaves behind. Low: no footprint
+ */
 export interface PumpkinItem {
   x: number;
   y: number;
   r: number;
-  rot: number;
+  /** what the lobes cover, for the shadow */
   body: Point[];
-  ribs: Point[][];
-  stem: [Point, Point];
-  leaf: Point[];
-  veins: [Point, Point][];
+  /** from the back ones, at the sides, to the middle one */
+  lobes: Point[][];
+  glint: Point[];
+  /** the hollow the stalk comes out of */
+  dimple: Point[];
+  stalk: Point[];
+  stalkCut: Point[];
+  leaves: { q: Point[]; veins: [Point, Point][] }[];
+  curl: Point[];
   light: string;
   dark: string;
   rib: string;
+  shine: string;
   leafCol: string;
   leafDark: string;
 }
@@ -951,34 +1024,47 @@ export function genPumpkins(p: PumpkinsParams, shape: number, look: number): Pum
     const r2 = rng(subSeed(look, i));
     const r3 = rng(subSeed(shape, i + 101));
     const white = r2() < 0.07;
-    const H = white ? [40, 30, 88] : [rr(r2, 24, 32), rr(r2, 88, 96), rr(r2, 52, 58)];
-    const rot = r3() * TAU;
-    const G = frame(it, cos(rot), sin(rot));
-    const rx = it.r * 1.1;
-    const ry = it.r * 0.92;
-    const body = Array.from({ length: 40 }, (_, k) => {
-      const t = (k / 40) * TAU;
-      const fr = 1 - 0.06 * (1 - Math.abs(cos(t * 2.5)));
-      return G(cos(t) * rx * fr, sin(t) * ry * fr);
+    const H = white ? [42, 40, 86] : [rr(r2, 24, 31), rr(r2, 88, 95), rr(r2, 51, 56)];
+    const tilt = rr(r3, -0.22, 0.22);
+    const G0 = frame(it, cos(tilt), sin(tilt));
+    const G: Frame = (x, y) => G0(x * it.r, y * it.r);
+    const oval = (x: number, y: number, rx: number, ry: number, n = 22) => Array.from({ length: n }, (_, k) => G(x + cos((k / n) * TAU) * rx, y + sin((k / n) * TAU) * ry));
+    const wide = rr(r3, 0.94, 1.08);
+    const high = rr(r3, 0.8, 0.92);
+    const lobes = [-0.72, 0.72, -0.4, 0.4, 0].map((x) => {
+      const k = Math.abs(x);
+      return oval(x * wide, 0.05 - k * 0.06, (k > 0.6 ? 0.4 : k ? 0.42 : 0.36) * wide, high * (1 - 0.24 * k));
     });
-    const ribs = [-0.42, 0.42].map((fr) => Array.from({ length: 9 }, (_, k) => {
-      const t = -Math.PI / 2 + (k / 8) * Math.PI;
-      return G(fr * rx * cos(t), sin(t) * ry * 0.9);
-    }));
-    const stem: [Point, Point] = [G(0, 0), G(rr(r3, -1, 1), -ry * 0.32)];
-    const leafA = rot + Math.PI * rr(r3, 0.65, 1.35);
-    const lrad = it.r * rr(r3, 1.0, 1.2);
-    const lc = { x: it.x + cos(leafA) * it.r * 1.1, y: it.y + sin(leafA) * it.r * 1.1 };
-    const leaf = Array.from({ length: 15 }, (_, k) => {
-      const t = leafA + (k / 15) * TAU;
-      const lobe = 0.74 + 0.26 * Math.abs(cos((k / 15) * TAU * 2.5));
-      return { x: lc.x + cos(t) * lrad * lobe, y: lc.y + sin(t) * lrad * lobe };
+    const glint = [G(-0.52 * wide, -high * 0.5), G(-0.62 * wide, -high * 0.24), G(-0.62 * wide, high * 0.02)];
+    const dimple = oval(0, -high * 0.72, 0.34, 0.13, 16);
+    const bend = (r3() < 0.5 ? -1 : 1) * rr(r3, 0.16, 0.34);
+    const top = -high - rr(r3, 0.3, 0.42);
+    const stalk = [G(-0.24, -high * 0.66), G(-0.1, -high * 0.95), G(bend - 0.13, top), G(bend + 0.15, top + 0.04), G(0.13, -high * 0.95), G(0.25, -high * 0.66), G(0, -high * 0.6)];
+    const stalkCut = oval(bend + 0.01, top + 0.02, 0.15, 0.08, 12);
+    // two leaves that come out from behind, one on each side, at different heights
+    const s0 = r3() < 0.5 ? -1 : 1;
+    const leaves = [[s0, rr(r3, -0.75, -0.45), rr(r3, 0.72, 0.84)], [-s0, rr(r3, 0.2, 0.5), rr(r3, 0.56, 0.68)]].map(([sd, y, l]) => {
+      const a = atan2(y * 0.8, sd);
+      const cx = sd * 1.12 * wide;
+      const at = (t: number, k: number) => G(cx + cos(a + t) * k * l, y + sin(a + t) * k * l);
+      // five pointed lobes around the leaf, the notch towards the stalk
+      const q: Point[] = [];
+      for (let k = 0; k < 5; k++) {
+        const t = -2.1 + k * 1.05;
+        const len1 = k === 2 ? 1.12 : k % 4 ? 0.98 : 0.84;
+        q.push(at(t - 0.3, len1 * 0.84), at(t, len1), at(t + 0.3, len1 * 0.84));
+        if (k < 4) q.push(at(t + 0.525, 0.62));
+      }
+      q.push(at(Math.PI, 0.3));
+      const root = at(Math.PI, 0.2);
+      return { q: chaikin(q, 1, true), veins: [-1.05, 0, 1.05].map((t): [Point, Point] => [{ ...root }, at(t, 0.72)]) };
     });
-    const veins = [-0.8, 0, 0.8].map((d): [Point, Point] => [{ ...lc }, { x: lc.x + cos(leafA + d) * lrad * 0.62, y: lc.y + sin(leafA + d) * lrad * 0.62 }]);
+    const cd = -s0;
+    const curl = chaikin([G(0, -high * 0.7), G(cd * 0.5, -high - 0.3), G(cd * 1.0, -high - 0.28), G(cd * 1.2, -high + 0.02), G(cd * 0.98, -high + 0.12), G(cd * 0.9, -high - 0.06), G(cd * 1.04, -high - 0.1)], 2, false);
     return {
-      x: it.x, y: it.y, r: it.r, rot, body, ribs, stem, leaf, veins,
-      light: hsl(H[0], H[1], H[2]), dark: hsl(H[0] - 6, H[1], H[2] - 18), rib: hsl(H[0] - 8, H[1], H[2] - 22),
-      leafCol: hsl(rr(r2, 84, 96), rr(r2, 58, 68), rr(r2, 46, 52)), leafDark: hsl(100, 55, 30),
+      x: it.x, y: it.y, r: it.r, body: convexHull(lobes.flat()).map((q) => ({ x: q.x, y: q.y })), lobes, glint, dimple, stalk, stalkCut, leaves, curl,
+      light: hsl(H[0], H[1], H[2]), dark: hsl(H[0] - 7, H[1] - 4, H[2] - 13), rib: hsl(H[0] - 11, H[1] - 8, H[2] - 27), shine: hsl(H[0] + 10, 96, Math.min(94, H[2] + 20)),
+      leafCol: hsl(rr(r2, 88, 102), rr(r2, 46, 54), rr(r2, 40, 46)), leafDark: hsl(112, 46, 27),
     };
   });
   const vine: Point[][] = [];
@@ -986,18 +1072,13 @@ export function genPumpkins(p: PumpkinsParams, shape: number, look: number): Pum
     const a = pumpkins[i - 1];
     const b = pumpkins[i];
     if (dist(a, b) > 80) continue;
-    const m = { x: (a.x + b.x) / 2 + (lr() - 0.5) * 12, y: (a.y + b.y) / 2 + (lr() - 0.5) * 12 };
+    const m = { x: (a.x + b.x) / 2 + (lr() - 0.5) * 16, y: (a.y + b.y) / 2 + (lr() - 0.5) * 16 };
     vine.push(chaikin([{ x: a.x, y: a.y }, m, { x: b.x, y: b.y }], 2, false));
-  }
-  if (pumpkins.length === 1) {
-    const a = pumpkins[0];
-    const ph = sr() * TAU;
-    vine.push(chaikin([{ x: a.x, y: a.y }, { x: a.x + cos(ph) * a.r * 1.8, y: a.y + sin(ph) * a.r * 1.8 }, { x: a.x + cos(ph + 0.7) * a.r * 2.5, y: a.y + sin(ph + 0.7) * a.r * 2.5 }], 2, false));
   }
   pumpkins.sort((a, b) => a.y - b.y);
   return {
-    pumpkins, vine, vineCol: hsl(rr(lr, 82, 95), 50, 40), foot: [],
-    bbox: pumpkins.length ? bboxPts(pumpkins.map((q) => ({ x: q.x, y: q.y, r: q.r * 2.5 + 3 }))) : bboxPts(p.pts, 6),
+    pumpkins, vine, vineCol: hsl(rr(lr, 86, 98), 46, 38), foot: [],
+    bbox: pumpkins.length ? bboxPts(pumpkins.flatMap((q) => [...q.body, ...q.stalk, ...q.leaves.flatMap((l) => l.q)]), 2) : bboxPts(p.pts, 6),
   };
 }
 

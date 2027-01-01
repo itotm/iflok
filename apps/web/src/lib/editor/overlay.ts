@@ -145,6 +145,7 @@ export function drawFootprint(c: CanvasRenderingContext2D, f: modern.Footprint, 
       c.stroke();
     }
   }
+  // the entrance of a pen too narrow for an animal of the level
   for (const g of f.flags) {
     const m = { x: (g.p.x + g.q.x) / 2, y: (g.p.y + g.q.y) / 2 };
     c.beginPath();
@@ -158,6 +159,42 @@ export function drawFootprint(c: CanvasRenderingContext2D, f: modern.Footprint, 
     c.stroke();
   }
   c.restore();
+}
+
+/**
+ * a small mark on the animals that do not do what their kind does (D99): a
+ * gate on a cow or a hen to bring into the pen, the same gate crossed out on
+ * a sheep that may stay out
+ */
+export function drawPenMarks(c: CanvasRenderingContext2D, animals: modern.AnimalStart[], r: (a: modern.AnimalStart) => number, z: number): void {
+  const k = 1 / z;
+  for (const a of animals) {
+    const pen = modern.isPenned(a);
+    if (pen === modern.SHEEP_FAMILY.has(a.kind)) continue;
+    const d = r(a) * 0.75;
+    c.save();
+    c.translate(a.x + d, a.y - d);
+    c.scale(k, k);
+    circ(c, 0, 0, 8);
+    c.fillStyle = pen ? "#2e6e36" : "#6b6b66";
+    c.fill();
+    c.lineWidth = 1.5;
+    c.strokeStyle = "#fff";
+    c.stroke();
+    c.beginPath();
+    for (const x of [-3, 0, 3]) {
+      c.moveTo(x, -4);
+      c.lineTo(x, 4);
+    }
+    c.moveTo(-4.5, -1);
+    c.lineTo(4.5, -1);
+    if (!pen) {
+      c.moveTo(-5.5, 5.5);
+      c.lineTo(5.5, -5.5);
+    }
+    c.stroke();
+    c.restore();
+  }
 }
 
 /** a mark on the map for each check that has a place: red for errors, orange for warnings */

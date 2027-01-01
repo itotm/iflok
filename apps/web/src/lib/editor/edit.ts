@@ -40,7 +40,7 @@ function hitModel(e: modern.ElementModel, w: Point): number | null {
     case "rock": return dist(w, e.model) <= e.model.r + 2 ? 2 : null;
     case "rocks": return e.model.rocks.some((r) => dist(w, r) <= r.r + 2) ? 2 : null;
     case "hay": return dist(w, e.model) <= e.model.r + 2 ? 2 : null;
-    case "wall": return nearLine(e.model.path, 8) ? 3 : null;
+    case "wall": return nearLine(e.model.path, e.model.w / 2 + 3) ? 3 : null;
     case "fence": return nearLine(e.model.path, 6) ? 3 : null;
     case "hedge": return nearLine(e.model.path, 12) ? 3 : null;
     case "pen": {
@@ -56,7 +56,7 @@ function hitModel(e: modern.ElementModel, w: Point): number | null {
     case "mud": return e.model.blobs.some((bl) => dist(w, bl) <= modern.blobRadius(bl, Math.atan2(w.y - bl.y, w.x - bl.x))) ? 6 : null;
     case "mill":
     case "well": return dist(w, e.model) <= e.model.r + 2 ? 2 : null;
-    case "scarecrow": return dist(w, e.model) <= Math.max(8, e.model.hat.r + 2) || nearLine(e.model.stick, 5) ? 2 : null;
+    case "scarecrow": return pointInPoly(w, e.model.hull) || nearLine([e.model.post, e.model.post.top], 6) ? 2 : null;
     case "sign": return pointInPoly(w, e.model.board) || e.model.posts.some((q) => dist(w, q) <= 6) ? 2 : null;
     case "barn": return pointInPoly(w, e.model.roofO) || pointInPoly(w, e.model.walls) ? 3 : null;
     case "cart": return pointInPoly(w, e.model.box) || e.model.shafts.some((s) => nearLine(s, 4)) ? 2 : null;

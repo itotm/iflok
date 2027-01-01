@@ -10,7 +10,7 @@
 // (D66): passWidthFor(radius).
 
 import type { Catalog, SheepType } from "../level.ts";
-import { ANIMAL_KINDS, type AnimalKind, type AnimalStart, type ModernLevel } from "./format.ts";
+import { ANIMAL_KINDS, OBSTACLE_ANIMALS, type AnimalKind, type AnimalStart, type ModernLevel } from "./format.ts";
 import { DOG_RADIUS, passWidthFor } from "./rules.ts";
 
 /** an animal of F5: the file prefix of its pictures, its radius and the side of its picture, in points */
@@ -47,8 +47,8 @@ export const COW_COATS = ["5", "6", "7"] as const;
 /** animals that do not move at all for now (D64) */
 export const STILL_ANIMALS: ReadonlySet<AnimalKind> = new Set<AnimalKind>(["wolf"]);
 
-/** animals that need not reach a pen: they move (or stand) in the way */
-export const OBSTACLE_ANIMALS: ReadonlySet<AnimalKind> = new Set<AnimalKind>(["cow", "bull", "wolf"]);
+/** the sheep of every kind: what a new animal of the editor has to be to go into the pen by itself (D99) */
+export const SHEEP_FAMILY: ReadonlySet<AnimalKind> = new Set<AnimalKind>(["sheep", "blacksheep", "lamb", "ram"]);
 
 /** radius of an animal kind, from the classic catalog for the 2010 ones */
 export function animalRadius(kind: AnimalKind, classic: Catalog): number {
@@ -58,7 +58,7 @@ export function animalRadius(kind: AnimalKind, classic: Catalog): number {
 }
 
 /** the passable width of each animal class of a level, the dog included */
-export function levelPassWidths(level: Pick<ModernLevel, "animals">, classic: Catalog): { min: number; max: number; byKind: Map<AnimalKind, number> } {
+export function levelPassWidths(level: Pick<ModernLevel, "animals">, classic: Catalog): { min: number; max: number; all: number[]; byKind: Map<AnimalKind, number> } {
   const byKind = new Map<AnimalKind, number>();
   let min = passWidthFor(DOG_RADIUS);
   let max = min;
@@ -69,7 +69,7 @@ export function levelPassWidths(level: Pick<ModernLevel, "animals">, classic: Ca
     if (w < min) min = w;
     if (w > max) max = w;
   }
-  return { min, max, byKind };
+  return { min, max, all: [...new Set([passWidthFor(DOG_RADIUS), ...byKind.values()])].sort((a, b) => a - b), byKind };
 }
 
 /**

@@ -12,14 +12,14 @@
 
 import type { Point } from "../level.ts";
 import { cos, pow, sin } from "../detmath.ts";
-import type { FlowersParams, HayParams, LineParams, PenParams, RockParams, RocksParams, StreamParams, TreeParams, TreeSpecies, WaterParams, WoodParams } from "./format.ts";
+import type { FlowersParams, HayParams, LineParams, PenParams, RockParams, RocksParams, StreamParams, TreeParams, TreeSpecies, WallParams, WaterParams, WoodParams } from "./format.ts";
 import type { ModelBase, RawFoot } from "./foot.ts";
 import {
   TAU, asin, bboxPts, chaikin, clamp, closestOnSeg, convexHull, dist, len, meanPt, minEdge, polyLen, rdp, resample, sampler,
   segIntersection, smoothPath, type Box,
 } from "./geom.ts";
 import { hsl, rng, subSeed, u32, type Rnd } from "./random.ts";
-import { FOOTPRINT_RULES, GENC, HALF_W, PEN_GATE, PEN_POST, STREAM_W, penGateMax } from "./rules.ts";
+import { FOOTPRINT_RULES, GENC, HALF_W, PEN_GATE, PEN_POST, STREAM_W, THIN_WALL, penGateMax } from "./rules.ts";
 
 /** what a generator may need from the level besides the element */
 export interface GenContext {
@@ -539,7 +539,10 @@ export function genFlowers(p: FlowersParams, shape: number, look: number): Flowe
 export interface WallModel extends ModelBase {
   /** the centre line, smoothed for a freehand stroke */
   path: Point[];
-  stones: { pts: Point[]; col: string }[];
+  /** face to face */
+  w: number;
+  /** seed of its stones: they are laid by the drawing, for all the walls that touch together (D98) */
+  look: number;
 }
 
 export interface FenceModel extends ModelBase {
@@ -557,35 +560,51 @@ export interface HedgeModel extends ModelBase {
 const lineFoot = (path: Point[], rad: number, p: LineParams): RawFoot[] =>
   [p.exact ? { t: "line", pts: path.map((q) => ({ ...q })), rad: p.thick ? rad : 0, exact: true } : { t: "line", pts: path.map((q) => ({ ...q })), rad }];
 
-export function genWall(p: LineParams, _shape: number, look: number): WallModel {
-  const rnd = rng(look);
-  const path = smoothPath(p.pts, p.sharp || p.exact);
-  const S = sampler(path);
-  const stones: WallModel["stones"] = [];
-  let s = 0;
-  while (s < S.L - 0.5) {
-    const l = Math.min(6 + rnd() * 6, S.L - s + 1.5);
-    const c = S.at(s + l / 2);
-    const wdt = 6.5 + rnd() * 3;
-    const off = (rnd() - 0.5) * 2;
-    const rot = (rnd() - 0.5) * 0.25;
-    const tx = c.tx * cos(rot) - c.ty * sin(rot);
-    const ty = c.tx * sin(rot) + c.ty * cos(rot);
-    const nx = -ty;
-    const ny = tx;
-    const cx = c.x - c.ty * off;
-    const cy = c.y + c.tx * off;
-    const hl = l / 2 - 0.6;
-    const hw = wdt / 2;
-    const corners = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, v]) => {
-      u += (rnd() - 0.5) * 1.4;
-      v += (rnd() - 0.5) * 1.4;
-      return { x: cx + tx * u + nx * v, y: cy + ty * u + ny * v };
-    });
-    stones.push({ pts: chaikin(corners, 1, true), col: hsl(40 + rnd() * 15, 3 + rnd() * 6, 66 + rnd() * 20) });
-    s += l;
+/** the radius of the capsules that make the corners of a wide wall square */
+const CORNER_R = 4;
+
+/**
+ * the corners of a wall, which is drawn with square ends and sharp bends: its
+ * capsules are round there, so from each end and each bend a thin one goes
+ * out to the corner. A thin wall needs none: they would add two points
+ */
+function wallCorners(path: Point[], h: number): { a: Point; b: Point; r: number }[] {
+  const out: { a: Point; b: Point; r: number }[] = [];
+  if (h < 2 * CORNER_R - 1) return out;
+  const n = path.length;
+  const dir = (a: Point, b: Point) => {
+    const l = dist(a, b) || 1;
+    return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+  };
+  const k = h - CORNER_R;
+  const ring = n > 3 && dist(path[0], path[n - 1]) < 0.5;
+  for (const [p, q] of ring ? [] : [[path[0], path[1]], [path[n - 1], path[n - 2]]]) {
+    const t = dir(q, p);
+    for (const s of [-1, 1]) out.push({ a: { ...p }, b: { x: p.x + (t.x - s * t.y) * k, y: p.y + (t.y + s * t.x) * k }, r: CORNER_R });
   }
-  return { path, stones, foot: lineFoot(path, HALF_W.wall, p), bbox: bboxPts(path, 7) };
+  for (let i = ring ? 0 : 1; i < n - 1; i++) {
+    const u = dir(path[i ? i - 1 : n - 2], path[i]);
+    const v = dir(path[i], path[i + 1]);
+    const c = u.x * v.x + u.y * v.y;
+    if (c > 0.87 || c < -0.7) continue; // nearly straight, or so sharp that the drawing cuts the corner
+    // towards the outer corner: from the axis to it, h / cos(half the turn)
+    const m = len(u.x - v.x, u.y - v.y);
+    const d = k / Math.sqrt((1 + c) / 2);
+    out.push({ a: { ...path[i] }, b: { x: path[i].x + ((u.x - v.x) / m) * d, y: path[i].y + ((u.y - v.y) / m) * d }, r: CORNER_R });
+  }
+  return out;
+}
+
+/** the box of a wall: its corners stick out of the path by w / √2 */
+export const wallBox = (m: { path: Point[]; w: number }): Box => bboxPts(m.path, m.w * 0.71 + 2);
+
+export function genWall(p: WallParams, _shape: number, look: number): WallModel {
+  const path = smoothPath(p.pts, p.sharp || p.exact);
+  const w = p.w ?? THIN_WALL;
+  const foot = lineFoot(path, w / 2, p);
+  const line = foot[0];
+  if (line.t === "line" && line.rad) line.corners = wallCorners(path, w / 2);
+  return { path, w, look, foot, bbox: wallBox({ path, w }) };
 }
 
 export function genFence(p: LineParams, _shape: number, look: number): FenceModel {

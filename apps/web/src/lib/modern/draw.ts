@@ -8,12 +8,14 @@
 //
 // An element is drawn in layers, as the mock: fluids first (mud, then water),
 // low decorations, shadows, the solid middle, then the animals, then what
-// stands above them (crowns, mill sails, roofs, the scarecrow's arms, the
+// stands above them (crowns, mill sails, roofs, the scarecrow, the
 // washing, the cart's shafts) with its own higher shadow. Ponds and mud are
 // drawn from the fused patches of the footprint (one shape for the blobs that
-// touch); hedges that touch are drawn fused as well (D48).
+// touch); hedges that touch are drawn fused as well (D48), and so are the
+// stone walls (D98, walls.ts).
 
 import { modern } from "@iflok/engine";
+import { drawWalls, wallShadow, wallsTouch } from "./walls.ts";
 
 type Point = { x: number; y: number };
 type Disc = Point & { r?: number };
@@ -23,7 +25,6 @@ type ElementModel = modern.ElementModel;
 const TAU = Math.PI * 2;
 
 export const GROUND = "rgb(46,109,54)";
-const WALL = { edge: "#3a3a37", fill: "#a9a8a1" };
 const FENCE = { edge: "#2e1c0e", fill: "#7a4e2a" };
 const WATER = { edge: "#0b2a47", fill: "#2a8fdc", deep: "#0e62b2", flow: "rgba(190,230,255,0.55)", ripple: "rgba(225,245,255,0.8)" };
 const MUD = { edge: "#b88052", fill: "#5a3615", inner: "#683f18", spot: "#4c2d10", light: "#7a4d22" };
@@ -725,58 +726,40 @@ function drawCart(c: CanvasRenderingContext2D, m: modern.CartModel, layer: Layer
   }
 }
 
+function openLine(c: CanvasRenderingContext2D, pts: Point[], w: number, col: string): void {
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  strokePath(c, pts, w, col);
+}
+
 function drawLog(c: CanvasRenderingContext2D, m: modern.LogModel, layer: Layer): void {
-  if (layer === "shadow") dropShadow(c, m.outline);
-  else if (layer === "mid") {
-    shadedPoly(c, m.outline, m.bark.light, m.bark.dark, m.R * 0.35, 1.3);
-    c.lineWidth = 0.9;
-    c.strokeStyle = "rgba(25,12,4,0.55)";
-    for (const k of m.cracks) {
-      poly(c, k, false);
-      c.stroke();
-    }
-    for (const k of m.knots) {
-      const r = k.r ?? 1;
-      c.beginPath();
-      c.ellipse(k.x, k.y, r * 1.3, r * 0.8, 0, 0, TAU);
-      c.fillStyle = "rgba(30,15,5,0.5)";
-      c.fill();
-    }
-    for (const s of m.stubs) {
-      fillPoly(c, s.q, m.bark.dark, INK, 1);
-      circ(c, s.end.x, s.end.y, s.end.r ?? 1);
-      c.fillStyle = "#d9b77a";
-      c.fill();
-      c.lineWidth = 0.8;
-      c.strokeStyle = INK;
-      c.stroke();
-    }
-    for (const mo of m.moss) fillPoly(c, mo, "#5f9a34", "rgba(20,40,10,0.6)", 0.6);
-    for (const e of m.ends) {
-      fillPoly(c, e.disc, e.hollow ? "#3a2412" : "#e0bf80", INK, 1.1);
-      if (e.hollow) fillPoly(c, e.rings[0], "#140a04", null);
-      else {
-        c.lineWidth = 0.7;
-        c.strokeStyle = "rgba(120,80,30,0.8)";
-        for (const r of e.rings) {
-          poly(c, r);
-          c.stroke();
-        }
-        circ(c, e.c.x, e.c.y, 0.7);
-        c.fillStyle = "#8a5a26";
-        c.fill();
-      }
-    }
+  const R = m.R;
+  if (layer === "shadow") {
+    dropShadow(c, m.outline, 1.2);
+    for (const s of m.stubs) dropShadow(c, s.q, 1.2);
+  } else if (layer === "mid") {
+    const stub = (s: modern.LogModel["stubs"][number]) => {
+      fillPoly(c, s.q, m.bark.dark, INK, 1.3);
+      fillPoly(c, s.cut, "#dcb777", INK, 1);
+    };
+    m.stubs.forEach(stub);
+    shadedPoly(c, m.outline, m.bark.light, m.bark.dark, R * 0.5, 0);
+    for (const k of m.streaks) openLine(c, k, R * 0.17, m.bark.streak);
+    for (const k of m.grooves) openLine(c, k, Math.max(0.8, R * 0.1), m.bark.groove);
+    for (const q of m.moss) shadedPoly(c, q, "#7d9c45", "#55732c", R * 0.14, 0.8, "#2c3d16");
+    fillPoly(c, m.outline, null, INK, 1.5);
+    // the cut face: a rim of bark, the pale wood, its rings
+    const f = m.face;
+    fillPoly(c, f.rim, m.bark.dark, INK, 1.3);
+    shadedPoly(c, f.wood, "#edca8c", "#cf9f5c", R * 0.14, 0.7, "#6b4320");
+    for (const r of f.rings) fillPoly(c, r, null, "#a87438", Math.max(0.7, R * 0.075));
+    if (f.hole) shadedPoly(c, f.hole, "#1a0e06", "#3c2513", R * 0.1, 0.9);
+    else openLine(c, f.crack, Math.max(0.7, R * 0.08), "#7d4f22");
     for (const s of m.shrooms) {
       const r = s.r ?? 1;
-      circ(c, s.x, s.y, r);
-      c.fillStyle = m.shroomCol;
-      c.fill();
-      c.lineWidth = 0.7;
-      c.strokeStyle = INK;
-      c.stroke();
-      circ(c, s.x - r * 0.3, s.y - r * 0.3, r * 0.3);
-      c.fillStyle = "rgba(255,255,255,0.8)";
+      shadedCircle(c, s.x, s.y, r, m.shroomCol, "#9a6a35", r * 0.3, 1);
+      circ(c, s.x - r * 0.3, s.y - r * 0.3, r * 0.28);
+      c.fillStyle = "rgba(255,255,255,0.6)";
       c.fill();
     }
   }
@@ -784,40 +767,59 @@ function drawLog(c: CanvasRenderingContext2D, m: modern.LogModel, layer: Layer):
 
 function drawScarecrow(c: CanvasRenderingContext2D, m: modern.ScarecrowModel, layer: Layer): void {
   const pr = m.post.r ?? 3;
+  const R = m.size;
+  const lw = Math.max(1.2, R * 0.045);
+  const figure = [...m.straw, ...m.sleeves, m.torso, m.head, m.hat.brim, m.hat.crown];
   if (layer === "shadow") {
-    circ(c, m.post.x + SH.x, m.post.y + SH.y, pr);
     c.fillStyle = SHADOW;
+    c.beginPath();
+    c.ellipse(m.post.x + SH.x, m.post.y + SH.y * 0.6, pr * 2, pr * 1.3, 0, 0, TAU);
     c.fill();
   } else if (layer === "mid") {
-    circ(c, m.post.x, m.post.y, pr);
-    c.fillStyle = "#6b4423";
-    c.fill();
-    c.lineWidth = 1.3;
-    c.strokeStyle = INK;
-    c.stroke();
+    c.lineCap = "round";
+    strokePath(c, [m.post, m.post.top], pr * 1.5 + 2 * lw, INK);
+    strokePath(c, [m.post, m.post.top], pr * 1.5, "#7a5028");
   } else if (layer === "topShadow") {
+    // one path: the parts overlap and the shadow must not be darker there
     c.save();
-    c.translate(SH.x * 2.6, SH.y * 2.6);
+    c.translate(SH.x * 2, SH.y * 2);
     c.fillStyle = "rgba(0,0,0,0.26)";
-    for (const q of [m.arms, m.torso, ...m.tufts]) {
-      poly(c, q);
-      c.fill();
+    c.beginPath();
+    for (const q of figure) {
+      // all turned the same way round, or the holes of the overlaps would show
+      let area = 0;
+      q.forEach((a, i) => (area += a.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * a.y));
+      (area < 0 ? [...q].reverse() : q).forEach((a, i) => (i ? c.lineTo(a.x, a.y) : c.moveTo(a.x, a.y)));
+      c.closePath();
     }
-    circ(c, m.hat.c.x, m.hat.c.y, m.hat.r);
     c.fill();
     c.restore();
   } else if (layer === "top") {
-    for (const t of m.tufts) shadedPoly(c, t, m.strawCol.light, m.strawCol.dark, m.r * 0.08, 1.4, "#16100a");
-    shadedPoly(c, m.torso, m.shirt.light, m.shirt.dark, m.r * 0.1, 1.6);
-    shadedPoly(c, m.arms, m.shirt.light, m.shirt.dark, m.r * 0.08, 1.6);
-    if (m.patch) shadedPoly(c, m.patch.q, m.patch.col, m.patch.col, 0, 1.2);
+    const S = m.strawCol;
+    for (const q of m.straw) shadedPoly(c, q, S.light, S.dark, R * 0.05, lw);
+    for (const q of m.sleeves) shadedPoly(c, q, m.shirt.light, m.shirt.dark, R * 0.07, lw);
+    shadedPoly(c, m.torso, m.shirt.light, m.shirt.dark, R * 0.08, lw);
+    fillPoly(c, m.patch.q, m.patch.col, INK, lw * 0.7);
+    for (const q of m.patch.seams) openLine(c, q, lw * 0.6, INK);
+    for (const q of m.buttons) {
+      circ(c, q.x, q.y, q.r ?? 1);
+      c.fillStyle = INK;
+      c.fill();
+    }
+    for (const q of m.hair) shadedPoly(c, q, S.light, S.dark, R * 0.04, lw * 0.9);
+    shadedPoly(c, m.head, m.sack.light, m.sack.dark, R * 0.07, lw);
+    c.fillStyle = INK;
+    for (const q of m.eyes) {
+      circ(c, q.x, q.y, q.r ?? 1);
+      c.fill();
+    }
+    fillPoly(c, m.nose, "#e07b28", INK, lw * 0.5);
+    openLine(c, m.smile, lw * 0.75, INK);
+    for (const q of m.stitches) openLine(c, q, lw * 0.6, INK);
     const H = m.hat;
-    shadedCircle(c, H.c.x, H.c.y, H.r, H.light, H.dark, H.r * 0.24, 1.7);
-    circ(c, H.c.x, H.c.y, H.crown + 1.2);
-    c.lineWidth = 2.4;
-    c.strokeStyle = H.band;
-    c.stroke();
-    shadedCircle(c, H.c.x - 0.5, H.c.y - 0.5, H.crown, H.light, H.dark, H.crown * 0.4, 1.4);
+    shadedPoly(c, H.brim, H.light, H.dark, R * 0.04, lw);
+    shadedPoly(c, H.crown, H.light, H.dark, R * 0.08, lw);
+    fillPoly(c, H.band, H.bandCol, INK, lw * 0.6);
   }
 }
 
@@ -956,37 +958,35 @@ function drawTrough(c: CanvasRenderingContext2D, m: modern.TroughModel, layer: L
 
 function drawPumpkins(c: CanvasRenderingContext2D, m: modern.PumpkinsModel, layer: Layer): void {
   if (layer === "deco") {
-    c.lineCap = "round";
     for (const v of m.vine) {
-      poly(c, v, false);
-      c.lineWidth = 3.4;
-      c.strokeStyle = "#13240a";
-      c.stroke();
-      c.lineWidth = 2;
-      c.strokeStyle = m.vineCol;
-      c.stroke();
+      openLine(c, v, 3.4, "#13240a");
+      openLine(c, v, 1.9, m.vineCol);
     }
     for (const q of m.pumpkins) {
-      shadedPoly(c, q.leaf, q.leafCol, q.leafDark, q.r * 0.12, 1.3, "#0f2a0c");
-      c.lineWidth = 1;
-      c.strokeStyle = "rgba(235,250,190,0.7)";
-      for (const v of q.veins) {
-        poly(c, v, false);
-        c.stroke();
+      for (const l of q.leaves) {
+        shadedPoly(c, l.q, q.leafCol, q.leafDark, q.r * 0.12, 1.3, "#0f2a0c");
+        for (const v of l.veins) openLine(c, v, Math.max(0.7, q.r * 0.07), "rgba(214,236,160,0.75)");
       }
     }
-  } else if (layer === "shadow") for (const q of m.pumpkins) dropShadow(c, q.body, 0.9);
+  } else if (layer === "shadow") for (const q of m.pumpkins) dropShadow(c, q.body, 1);
   else if (layer === "mid") {
     for (const q of m.pumpkins) {
-      shadedPoly(c, q.body, q.light, q.dark, q.r * 0.32, 1.6);
-      c.lineWidth = Math.max(1.1, q.r * 0.11);
-      c.strokeStyle = q.rib;
-      c.lineCap = "round";
-      for (const r of q.ribs) {
-        poly(c, r, false);
+      const lw = Math.max(1.2, q.r * 0.12);
+      // the ink round all the lobes, then the lobes, each with its shade and a dark furrow beside it
+      c.lineJoin = "round";
+      for (const l of q.lobes) {
+        poly(c, l);
+        c.lineWidth = lw * 2;
+        c.strokeStyle = INK;
         c.stroke();
       }
-      inkLine(c, q.stem, 2.2, "#5f7a22", "#1f1a08");
+      for (const l of q.lobes) shadedPoly(c, l, q.light, q.dark, q.r * 0.16, Math.max(0.8, q.r * 0.085), q.rib);
+      openLine(c, q.glint, q.r * 0.13, q.shine);
+      fillPoly(c, q.dimple, q.rib, null);
+      openLine(c, q.curl, lw * 0.75 + 1.2, "#13240a");
+      openLine(c, q.curl, lw * 0.75, "#7fae3c");
+      shadedPoly(c, q.stalk, "#8c9a3c", "#55641f", q.r * 0.1, lw * 0.85, "#1f1a08");
+      fillPoly(c, q.stalkCut, "#c9c07a", "#1f1a08", lw * 0.6);
     }
   }
 }
@@ -1050,23 +1050,10 @@ export function drawElement(c: CanvasRenderingContext2D, e: ElementModel, layer:
     case "rock": drawRock(c, e.model, layer); break;
     case "rocks": for (const r of e.model.rocks) drawRock(c, r, layer); break;
     case "flowers": if (layer === "deco") drawFlowers(c, e.model); break;
-    case "wall": {
-      const m = e.model;
-      if (layer === "shadow") strokePath(c, m.path, 10, SHADOW, SH.x, SH.y);
-      else if (layer === "mid") {
-        strokePath(c, m.path, 11, WALL.edge);
-        strokePath(c, m.path, 9, WALL.fill);
-        for (const s of m.stones) {
-          poly(c, s.pts);
-          c.fillStyle = s.col;
-          c.fill();
-          c.lineWidth = 0.7;
-          c.strokeStyle = "#4a4945";
-          c.stroke();
-        }
-      }
+    case "wall":
+      if (layer === "shadow") wallShadow(c, [e.model], SHADOW, SH.x, SH.y);
+      else if (layer === "mid") drawWalls(c, [e.model]);
       break;
-    }
     case "fence": {
       const m = e.model;
       if (layer === "shadow") strokePath(c, m.path, 3, SHADOW, SH.x, SH.y);
@@ -1114,26 +1101,29 @@ export function drawElement(c: CanvasRenderingContext2D, e: ElementModel, layer:
 
 // ---------------------------------------------------------------- the whole scenery
 
+/** do the drawn bumps of two hedges overlap? */
+const hedgesTouch = (a: modern.HedgeModel, b: modern.HedgeModel): boolean =>
+  a.bumps.some((p) => b.bumps.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (p.r ?? 8) + (q.r ?? 8) + 2.8));
+
 /**
- * hedges that touch (their drawn bumps overlap) are drawn as one shape, like
- * mud and ponds: all their outlines first, then all their leaves, where the
- * first of them comes in the drawing order. Their footprints stay their own.
- * Maps the index of each grouped hedge to the indices of its group.
+ * hedges that touch are drawn as one shape, like mud and ponds: all their
+ * outlines first, then all their leaves, where the first of them comes in the
+ * drawing order; stone walls as well. Their footprints stay their own. Maps
+ * the index of each grouped element to the indices of its group.
  */
-function hedgeGroups(models: ElementModel[]): Map<number, number[]> {
-  const out = new Map<number, number[]>();
+function touchGroups(models: ElementModel[], out: Map<number, number[]>, kind: "hedge" | "wall"): void {
   const H: number[] = [];
-  models.forEach((m, i) => m.kind === "hedge" && H.push(i));
-  if (H.length < 2) return out;
+  models.forEach((m, i) => m.kind === kind && H.push(i));
   const par = H.map((_, i) => i);
   const find = (i: number): number => (par[i] === i ? i : (par[i] = find(par[i])));
-  const M = H.map((i) => models[i].model as modern.HedgeModel);
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
-      const a = M[i].bbox;
-      const b = M[j].bbox;
-      if (a.x0 > b.x1 || b.x0 > a.x1 || a.y0 > b.y1 || b.y0 > a.y1) continue;
-      if (M[i].bumps.some((p) => M[j].bumps.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (p.r ?? 8) + (q.r ?? 8) + 2.8))) par[find(i)] = find(j);
+      const a = models[H[i]];
+      const b = models[H[j]];
+      const p = a.model.bbox;
+      const q = b.model.bbox;
+      if (p.x0 > q.x1 || q.x0 > p.x1 || p.y0 > q.y1 || q.y0 > p.y1) continue;
+      if (a.kind === "wall" && b.kind === "wall" ? wallsTouch(a.model, b.model) : a.kind === "hedge" && b.kind === "hedge" && hedgesTouch(a.model, b.model)) par[find(i)] = find(j);
     }
   }
   const groups = new Map<number, number[]>();
@@ -1143,10 +1133,9 @@ function hedgeGroups(models: ElementModel[]): Map<number, number[]> {
     groups.get(r)!.push(idx);
   });
   for (const g of groups.values()) if (g.length > 1) for (const i of g) out.set(i, g);
-  return out;
 }
 
-const hedgeCache = new WeakMap<Scene, Map<number, number[]>>();
+const groupCache = new WeakMap<Scene, Map<number, number[]>>();
 
 export interface DrawOptions {
   /** seconds, for the mill sails */
@@ -1159,10 +1148,12 @@ export interface DrawOptions {
 
 /** the layers of the whole scenery, in order (no animals: the caller draws them between BELOW and ABOVE) */
 export function drawScenery(c: CanvasRenderingContext2D, scene: Scene, layers: readonly Layer[], o: DrawOptions = {}): void {
-  let hg = hedgeCache.get(scene);
-  if (!hg) {
-    hg = hedgeGroups(scene.models);
-    hedgeCache.set(scene, hg);
+  let groups = groupCache.get(scene);
+  if (!groups) {
+    groups = new Map();
+    touchGroups(scene.models, groups, "hedge");
+    touchGroups(scene.models, groups, "wall");
+    groupCache.set(scene, groups);
   }
   const t = o.t ?? 0;
   for (const layer of layers) {
@@ -1174,9 +1165,15 @@ export function drawScenery(c: CanvasRenderingContext2D, scene: Scene, layers: r
         return;
       }
       if (o.noSails && e.kind === "mill" && (layer === "top" || layer === "topShadow")) return;
-      const g = layer === "mid" ? hg.get(i) : undefined;
+      const g = layer === "mid" || (layer === "shadow" && e.kind === "wall") ? groups.get(i) : undefined;
       if (g) {
-        if (g[0] === i) hedgeBumps(c, g.flatMap((k) => (scene.models[k].model as modern.HedgeModel).bumps));
+        if (g[0] !== i) return;
+        if (e.kind === "hedge") hedgeBumps(c, g.flatMap((k) => (scene.models[k].model as modern.HedgeModel).bumps));
+        else {
+          const walls = g.map((k) => scene.models[k].model as modern.WallModel);
+          if (layer === "shadow") wallShadow(c, walls, SHADOW, SH.x, SH.y);
+          else drawWalls(c, walls);
+        }
         return;
       }
       drawElement(c, e, layer, t);
@@ -1241,6 +1238,9 @@ export function drawMeadow(c: CanvasRenderingContext2D, w: number, h: number): v
   c.fillRect(0, 0, w, h);
 }
 
+/** half the length of a bone in the meadow, in points of the level */
+export const BONE = 10;
+
 /** a small bone centred on a point, 2 × s long */
 export function drawBone(c: CanvasRenderingContext2D, x: number, y: number, s: number): void {
   const knobs: [number, number][] = [[-0.7, -0.26], [-0.7, 0.26], [0.7, -0.26], [0.7, 0.26]];
@@ -1273,7 +1273,7 @@ export function drawBonePoints(c: CanvasRenderingContext2D, pts: Point[], z: num
   }
   c.stroke();
   c.restore();
-  for (const q of pts) drawBone(c, q.x, q.y, Math.max(10, 9 / z));
+  for (const q of pts) drawBone(c, q.x, q.y, Math.max(BONE, 9 / z));
 }
 
 export type { Disc };

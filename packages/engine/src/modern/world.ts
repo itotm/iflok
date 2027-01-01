@@ -60,6 +60,7 @@ import { BONUS_DEFAULTS, CLASSIC_STYLE } from "../userlevel.ts";
 import type { AnimalKind, ModernLevel } from "./format.ts";
 import { STILL_ANIMALS, animalType, modernCatalog } from "./animals.ts";
 import { buildScene, type Scene } from "./scene.ts";
+import { isPenned } from "./format.ts";
 import { passWidthFor } from "./rules.ts";
 import type { Zone } from "./footprint.ts";
 import { segSeg } from "./geom.ts";
@@ -198,6 +199,8 @@ export class ModernWorld extends World {
   /** passable width of each actor, by actor index */
   protected passOf: number[] = [];
   protected still: boolean[] = [];
+  /** per actor: a cow, which the others keep away from as from an obstacle */
+  protected pushes: boolean[] = [];
   protected obstacleField: { multiplier: number; exponent: number; effectDistance: number };
   protected mudSpeed: number;
   private acc = { x: 0, y: 0 };
@@ -228,7 +231,11 @@ export class ModernWorld extends World {
       s.orientation = a.a;
       this.passOf[s.index] = passWidthFor(s.r);
       this.still[s.index] = STILL_ANIMALS.has(a.kind);
+      // two things that were one in 2010 (D99): the cows push the others aside, and the animals the level says go to the pen
+      this.pushes[s.index] = s.movingObstacle;
+      s.movingObstacle = !isPenned(a);
     });
+    this.objectiveNumber = this.sheep.filter((s) => !s.movingObstacle).length;
     this.dogs.forEach((d, i) => {
       d.orientation = level.dogs[i].a;
       this.passOf[d.index] = passWidthFor(d.r);
@@ -682,13 +689,13 @@ export class ModernWorld extends World {
     // a cow and any other animal keep away from each other, as from an obstacle (A4)
     const f = this.obstacleField;
     for (const o of this.sheep) {
-      if (o === s || !(s.movingObstacle || o.movingObstacle) || s.upper !== o.upper) continue;
+      if (o === s || !(this.pushes[s.index] || this.pushes[o.index]) || s.upper !== o.upper) continue;
       const dx = s.position.x - o.position.x;
       const dy = s.position.y - o.position.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       const free = d - s.r - o.r;
       if (free > f.effectDistance || d < 1e-9) continue;
-      const weight = ((s.movingObstacle ? COW_YIELD : 1) * p.obstacleMultiplier * f.multiplier) / pow(satMinDelta(free), f.exponent);
+      const weight = ((this.pushes[s.index] ? COW_YIELD : 1) * p.obstacleMultiplier * f.multiplier) / pow(satMinDelta(free), f.exponent);
       deltaX += (weight * dx) / d;
       deltaY += (weight * dy) / d;
     }

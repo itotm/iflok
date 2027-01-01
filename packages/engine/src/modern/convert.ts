@@ -7,8 +7,11 @@
 // animals do not walk over the stones; the gaps of 2010 get about 10 points
 // narrower, and an animal that would start inside a wall is moved off it.
 //
-// - chains of lower segments become stone walls (one element per chain, its
-//   exact points); upper segments that join two gates become, with the
+// - the stone walls of 2010 are 22 points wide and their obstacle is the line
+//   of each face: two lines that run side by side at that distance become one
+//   wall between them, as wide (D98)
+// - the other chains of lower segments become thin stone walls (one element
+//   per chain, its exact points); upper segments that join two gates become, with the
 //   gates, a bridge (an exact one, its deck the rectangle between the middles
 //   of the gates)
 // - circles become rocks (or trees, for the F4 "tree" look: the circle is
@@ -31,8 +34,8 @@ import {
 } from "./format.ts";
 import { atan2 } from "../detmath.ts";
 import { animalRadius } from "./animals.ts";
-import { closestOnSeg, dist } from "./geom.ts";
-import { DOG_RADIUS, HALF_W } from "./rules.ts";
+import { closestOnSeg, dist, lineMeet } from "./geom.ts";
+import { DOG_RADIUS, HALF_W, THIN_WALL } from "./rules.ts";
 import { subSeed } from "./random.ts";
 
 export interface ConversionNote {
@@ -64,6 +67,162 @@ const CLASSIC_ANIMALS: Record<string, { kind: AnimalKind; v?: number }> = {
   "1": { kind: "sheep" }, "2": { kind: "blacksheep" }, "3": { kind: "lamb" }, "4": { kind: "ram" },
   "5": { kind: "cow", v: 0 }, "6": { kind: "cow", v: 1 }, "7": { kind: "cow", v: 2 }, "8": { kind: "bull" },
 };
+
+/** the two faces of a stone wall: how far apart they are, and for how long at least they run side by side */
+const FACES: [number, number] = [19.5, 27];
+const FACES_ALONG = 30;
+/** a face that goes on alone (rocks lean on the other) is still that wall when the two run together for at least this part of it */
+const FACES_SHARE = 0.35;
+
+interface WidePiece {
+  a: Point;
+  b: Point;
+  w: number;
+}
+
+/**
+ * the stone walls of 2010 among the lower segments: pairs of segments side by
+ * side become the axis of one wall; the pieces of axis are joined where a
+ * wall went on behind the mouth of another, and prolonged to meet at the
+ * corners. What is left of the segments (the lines around rocks, trees and
+ * banks) comes back in `rest`
+ */
+export function wideWalls(segs: Segment[]): { walls: { pts: Point[]; w: number }[]; rest: Segment[] } {
+  const S = segs.map((s) => {
+    const a = p1(s);
+    const b = p2(s);
+    const l = dist(a, b);
+    return { a, b, l, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, used: [] as [number, number][] };
+  });
+  const along = (s: { a: Point; ux: number; uy: number }, p: Point) => (p.x - s.a.x) * s.ux + (p.y - s.a.y) * s.uy;
+  const across = (s: { a: Point; ux: number; uy: number }, p: Point) => (p.y - s.a.y) * s.ux - (p.x - s.a.x) * s.uy;
+  const at = (s: { a: Point; ux: number; uy: number }, t: number): Point => ({ x: s.a.x + s.ux * t, y: s.a.y + s.uy * t });
+  const pairs: { i: number; j: number; lo: number; hi: number; d: number }[] = [];
+  for (let i = 0; i < S.length; i++) {
+    for (let j = i + 1; j < S.length; j++) {
+      if (Math.abs(S[i].ux * S[j].uy - S[i].uy * S[j].ux) > 0.06) continue;
+      const t1 = along(S[i], S[j].a);
+      const t2 = along(S[i], S[j].b);
+      const lo = Math.max(0, Math.min(t1, t2));
+      const hi = Math.min(S[i].l, Math.max(t1, t2));
+      if (hi - lo < FACES_ALONG) continue;
+      const d = closestOnSeg(at(S[i], (lo + hi) / 2), S[j].a, S[j].b).d;
+      if (d >= FACES[0] && d <= FACES[1]) pairs.push({ i, j, lo, hi, d });
+    }
+  }
+  pairs.sort((p, q) => p.d - q.d);
+  const free = (used: [number, number][], lo: number, hi: number) => used.every(([a, b]) => Math.min(b, hi) - Math.max(a, lo) < 5);
+  let pieces: WidePiece[] = [];
+  const found: { s: number; from: Point; to: Point; lo: number; hi: number; n: number }[] = [];
+  for (const { i, j, lo, hi, d } of pairs) {
+    const q1 = at(S[i], lo);
+    const q2 = at(S[i], hi);
+    const r1 = closestOnSeg(q1, S[j].a, S[j].b);
+    const r2 = closestOnSeg(q2, S[j].a, S[j].b);
+    const u1 = along(S[j], r1);
+    const u2 = along(S[j], r2);
+    if (!free(S[i].used, lo, hi) || !free(S[j].used, Math.min(u1, u2), Math.max(u1, u2))) continue;
+    S[i].used.push([lo, hi]);
+    S[j].used.push([Math.min(u1, u2), Math.max(u1, u2)]);
+    pieces.push({ a: { x: (q1.x + r1.x) / 2, y: (q1.y + r1.y) / 2 }, b: { x: (q2.x + r2.x) / 2, y: (q2.y + r2.y) / 2 }, w: d });
+    // both faces, with the ends of the piece in the order of each
+    const n = pieces.length - 1;
+    const { a, b } = pieces[n];
+    found.push({ s: i, from: a, to: b, lo, hi, n });
+    found.push(u1 < u2 ? { s: j, from: a, to: b, lo: u1, hi: u2, n } : { s: j, from: b, to: a, lo: u2, hi: u1, n });
+  }
+  // where only one face goes on, the wall goes on with it, up to the next piece or to its end
+  for (const { s, from, to, lo, hi, n } of found) {
+    const f = S[s];
+    if (hi - lo < FACES_SHARE * f.l) continue;
+    const before = Math.max(0, ...f.used.filter(([, b]) => b <= lo + 1).map(([, b]) => b));
+    const after = Math.min(f.l, ...f.used.filter(([a]) => a >= hi - 1).map(([a]) => a));
+    const grow = (p: Point, t: number) => {
+      const q = { x: p.x + f.ux * t, y: p.y + f.uy * t };
+      const o = pieces[n];
+      if (p === from ? t < 0 : t > 0) pieces[n] = near(o.a, p) ? { ...o, a: q } : near(o.b, p) ? { ...o, b: q } : o;
+    };
+    // the same face may go on as another segment in line with this one, which has no other face either
+    const more = (p: Point, dir: number): number => {
+      const q = S.find((o) => o !== f && !o.used.length && Math.abs(o.ux * f.uy - o.uy * f.ux) < 0.06 && (dist(o.a, p) < 3 || dist(o.b, p) < 3));
+      if (!q) return 0;
+      const far = dist(q.a, p) < 3 ? q.b : q.a;
+      const t = ((far.x - p.x) * f.ux + (far.y - p.y) * f.uy) * dir;
+      if (t <= 0) return 0;
+      q.used.push([0, q.l]);
+      return t;
+    };
+    grow(from, before - lo - (before === 0 ? more(f.a, -1) : 0));
+    grow(to, after - hi + (after === f.l ? more(f.b, 1) : 0));
+  }
+  const frame = (p: WidePiece) => {
+    const l = dist(p.a, p.b);
+    return { a: p.a, l, ux: (p.b.x - p.a.x) / l, uy: (p.b.y - p.a.y) / l };
+  };
+  // the face on the side of a branch stops at it: the two pieces of axis are one wall
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < pieces.length && !again; i++) {
+      for (let j = i + 1; j < pieces.length && !again; j++) {
+        const f = frame(pieces[i]);
+        const g = frame(pieces[j]);
+        if (Math.abs(f.ux * g.uy - f.uy * g.ux) > 0.06) continue;
+        if (Math.abs(across(f, pieces[j].a)) > 4 || Math.abs(across(f, pieces[j].b)) > 4) continue;
+        const t = [along(f, pieces[j].a), along(f, pieces[j].b)].sort((a, b) => a - b);
+        if (t[0] - f.l > 32 || t[1] < -32) continue;
+        const ends = [pieces[i].a, pieces[i].b, pieces[j].a, pieces[j].b].sort((p, q) => along(f, p) - along(f, q));
+        const w = (pieces[i].w * f.l + pieces[j].w * g.l) / (f.l + g.l);
+        pieces = [...pieces.filter((_, k) => k !== i && k !== j), { a: ends[0], b: ends[3], w }];
+        again = true;
+      }
+    }
+  }
+  // each end goes to the axis of the wall it meets; a free one stops half a width short, where the square end covers it
+  const out = pieces.map((p) => {
+    const f = frame(p);
+    const end = (E: Point, dir: number): Point => {
+      for (const q of pieces) {
+        if (q === p) continue;
+        const g = frame(q);
+        if (Math.abs(f.ux * g.uy - f.uy * g.ux) < 0.5) continue;
+        const X = lineMeet(p.a, p.b, q.a, q.b);
+        if (!X || dist(X, E) > 30) continue;
+        const t = along(g, X);
+        if (t > -30 && t < g.l + 30) return X;
+      }
+      return { x: E.x - (f.ux * dir * p.w) / 2, y: E.y - (f.uy * dir * p.w) / 2 };
+    };
+    return { a: end(p.a, -1), b: end(p.b, 1), w: p.w };
+  }).filter((p) => dist(p.a, p.b) > 4);
+
+  // what the walls do not cover of the 2010 segments stays
+  const frames = out.map((p) => ({ ...frame(p), h: p.w / 2 + 2 }));
+  const inside = (q: Point) => frames.some((f) => along(f, q) > -f.h && along(f, q) < f.l + f.h && Math.abs(across(f, q)) < f.h);
+  const rest: Segment[] = [];
+  S.forEach((s, i) => {
+    const n = Math.max(2, Math.ceil(s.l));
+    let from = -1;
+    for (let k = 0; k <= n + 1; k++) {
+      const open = k <= n && !inside(at(s, (s.l * k) / n));
+      if (open && from < 0) from = k;
+      if (open || from < 0) continue;
+      const to = k - 1;
+      if (from === 0 && to === n) rest.push(segs[i]);
+      else if (((to - from) * s.l) / n >= 3) {
+        const a = from === 0 ? s.a : at(s, (s.l * from) / n);
+        const b = to === n ? s.b : at(s, (s.l * to) / n);
+        rest.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      }
+      from = -1;
+    }
+  });
+  const walls = chainSegments(out.map((p) => ({ x1: p.a.x, y1: p.a.y, x2: p.b.x, y2: p.b.y }))).map((pts) => {
+    // the width of a chain: the mean of its pieces
+    const mine = out.filter((p) => pts.some((q, k) => k > 0 && ((near(pts[k - 1], p.a) && near(q, p.b)) || (near(pts[k - 1], p.b) && near(q, p.a)))));
+    return { pts, w: mine.reduce((t, p) => t + p.w, 0) / Math.max(1, mine.length) };
+  });
+  return { walls, rest };
+}
 
 /** FNV-1a of a string: the seeds of a converted level depend only on its id */
 function hashString(s: string): number {
@@ -254,8 +413,10 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
   const segs = lower.filter((o) => dist(p1(o), p2(o)) >= JOIN);
   const invisible = segs.filter((o) => o.look === "none").length;
   const fence = new Set(segs.filter((o) => o.look === "fence"));
+  const wide = wideWalls(segs.filter((o) => !fence.has(o)));
+  for (const { pts, w } of wide.walls) for (const piece of cutStroke(pts)) push("wall", { pts: piece, sharp: true, exact: true, thick: true, w });
   // walls and fences are chained apart, so each keeps its kind
-  for (const [kind, list] of [["wall", segs.filter((o) => !fence.has(o))], ["fence", segs.filter((o) => fence.has(o))]] as const) {
+  for (const [kind, list] of [["wall", wide.rest], ["fence", segs.filter((o) => fence.has(o))]] as const) {
     for (const chain of chainSegments(list)) for (const pts of cutStroke(chain)) push(kind, { pts, sharp: true, exact: true, thick: true });
   }
   if (invisible) notes.add("changed", "invisible segment: now a visible wall", invisible);
@@ -341,7 +502,9 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
   };
   // a start that touches a wall, now that it has a thickness, moves off it by the shortest way
   const solids = [
-    ...segs.map((o) => ({ a: p1(o), b: p2(o), r: fence.has(o) ? HALF_W.fence : HALF_W.wall })),
+    ...wide.walls.flatMap(({ pts, w }) => pts.slice(1).map((b, i) => ({ a: pts[i], b, r: w / 2 }))),
+    ...wide.rest.map((o) => ({ a: p1(o), b: p2(o), r: THIN_WALL / 2 })),
+    ...[...fence].map((o) => ({ a: p1(o), b: p2(o), r: HALF_W.fence })),
     ...circles.map((c) => ({ a: c, b: c, r: c.r })),
   ];
   const offWalls = (start: Point, r: number, who: string): Point => {

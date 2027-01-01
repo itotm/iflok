@@ -21,14 +21,14 @@
   import Player from "./Player.svelte";
   import { putLevel, type SavedLevel } from "./store.ts";
   import {
-    ROWS, TOOLS, brushState, emptyResult, gestureResult, hintKey, isLineKind, nextLineKind, randomSeed, rowState, saveTools, shortHintKey,
+    ROWS, TOOLS, brushState, canBePenned, emptyResult, gestureResult, hintKey, isLineKind, nextLineKind, randomSeed, rowState, saveTools, shortHintKey,
     usesBrush, degOf, type Gesture,
   } from "./tools.ts";
   import {
     boxOf, duplicate, elIndex, exists, gateHandle, nextId, pick, remove, resize, resizeGate, rotHandle, rotValue, rotate,
     sizeHandle, translate, updateElement, type Box, type RotHandle, type Sel, type SizeHandle,
   } from "./edit.ts";
-  import { drawBrush, drawFootprint, drawGuide, drawIssues, drawSelection, drawSnaps, tag } from "./overlay.ts";
+  import { drawBrush, drawFootprint, drawGuide, drawIssues, drawPenMarks, drawSelection, drawSnaps, tag } from "./overlay.ts";
   import { thumb } from "./thumbs.ts";
   import { animalName, issueText, kindName, te, type EditorTextKey } from "./texts.ts";
 
@@ -59,6 +59,8 @@
   let redoStack = $state.raw<Snapshot[]>([]);
   let issues = $state.raw<modern.ModernIssue[]>([]);
   let showFp = $state(load<boolean>("editor.footprint", false));
+  /** the warnings can be hidden, the errors cannot: with one the level does not start */
+  let showWarnings = $state(load<boolean>("editor.warnings", true));
   let panelOpen = $state(false);
   // the shelf stands beside the level from 700 pixels, the panel from 1280; below they open over it
   let wideL = $state(true);
@@ -82,10 +84,11 @@
   }
   const scene = $derived(sceneOf(level));
   const passW = $derived(scene.widths.max);
+  const shown = $derived(showWarnings ? issues : issues.filter((i) => i.severity === "error"));
   /** the checks of the same kind together (D88): a tap goes from one to the next */
   const issueGroups = $derived.by(() => {
     const groups = new Map<string, modern.ModernIssue[]>();
-    for (const i of issues) {
+    for (const i of shown) {
       const key = `${i.severity}:${i.code}:${i.kind ?? ""}`;
       groups.set(key, [...(groups.get(key) ?? []), i]);
     }
@@ -392,7 +395,10 @@
     c.strokeStyle = "rgba(255,255,255,0.35)";
     c.strokeRect(0, 0, W, H);
 
-    if (!g || g.mode === "none") drawIssues(c, issues, z);
+    if (!g || g.mode === "none") {
+      drawPenMarks(c, level.animals, (a) => modern.animalRadius(a.kind, catalog), z);
+      drawIssues(c, shown, z);
+    }
 
     // the selection and its handles
     let box: Box | null = null;
@@ -483,7 +489,7 @@
     void sel;
     void tool;
     void showFp;
-    void issues;
+    void shown;
     void spritesVersion;
     requestRender();
   });
@@ -754,7 +760,10 @@
     return kindName(e.kind);
   });
 
-  function action(a: "look" | "shape" | "dup" | "del" | "kind" | "flip" | "coat") {
+  /** the widths the button of a wall goes through */
+  const WALL_WIDTHS = [11, 16, modern.WALL_WIDTH, 28];
+
+  function action(a: "look" | "shape" | "dup" | "del" | "kind" | "flip" | "coat" | "pen" | "width") {
     const s = sel;
     if (!s || !exists(level, s)) return;
     if (a === "del") return apply(remove(level, s), null);
@@ -767,7 +776,18 @@
     if (a === "coat" && s.t === "animal") {
       return apply({ ...level, animals: level.animals.map((x, i) => (i === s.i ? { ...x, v: ((x.v ?? 0) + 1) % 3 } : x)) });
     }
+    if (a === "pen" && s.t === "animal") {
+      const pen = !modern.isPenned(level.animals[s.i]);
+      apply({ ...level, animals: level.animals.map((x, i) => (i === s.i ? { ...x, pen } : x)) });
+      return toast(te(pen ? "penOn" : "penOff"));
+    }
     if (s.t !== "el") return;
+    if (a === "width") {
+      const w = (level.elements[elIndex(level, s.id)].p as modern.WallParams).w ?? modern.THIN_WALL;
+      const next = WALL_WIDTHS.find((v) => v > w + 0.5) ?? WALL_WIDTHS[0];
+      apply(updateElement(level, s.id, (e) => ({ ...e, p: modern.cleanParams(e.kind, { ...e.p, w: next }) }) as Element));
+      return toast(te("widthDone", next));
+    }
     if (a === "look") {
       apply(updateElement(level, s.id, (e) => ({ ...e, look: randomSeed() })));
       return toast(te("lookDone"));
@@ -779,7 +799,7 @@
     if (a === "kind") {
       const e = level.elements[elIndex(level, s.id)];
       const k = nextLineKind(e.kind);
-      apply(updateElement(level, s.id, (x) => ({ ...x, kind: k, p: modern.cleanParams(k, x.p) }) as Element));
+      apply(updateElement(level, s.id, (x) => ({ ...x, kind: k, p: modern.cleanParams(k, { ...x.p, w: rowState[k]?.w }) }) as Element));
       return toast(te("kindDone", kindName(k)));
     }
     if (a === "flip") apply(updateElement(level, s.id, (x) => ({ ...x, p: modern.cleanParams(x.kind, { ...x.p, pts: [...(x.p as { pts: Point[] }).pts].reverse() }) }) as Element));
@@ -793,7 +813,7 @@
   const opts = $derived.by(() => {
     void optsVersion;
     const st = rowState[curTool.row];
-    return { range: st.range ? [...st.range] : null, brush: brushState[tool], o: st.o, w: st.w };
+    return { range: st.range ? [...st.range] : null, brush: brushState[tool], o: st.o, w: st.w, pen: st.pen };
   });
   function setRange(i: 0 | 1, v: number) {
     const st = rowState[curTool.row];
@@ -815,6 +835,12 @@
     saveTools();
     optsVersion++;
     requestRender();
+  }
+
+  function setPen(v: boolean) {
+    rowState[curTool.row].pen = v;
+    saveTools();
+    optsVersion++;
   }
 
   // ---------------------------------------------------------------- level settings
@@ -974,6 +1000,7 @@
   });
 
   $effect(() => save("editor.footprint", showFp));
+  $effect(() => save("editor.warnings", showWarnings));
 
   // flat controls: a thin outline, slightly rounded corners, no shadows (D95)
   const btn = "flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-display font-semibold disabled:opacity-35";
@@ -981,7 +1008,7 @@
   const on = "border-grass bg-grass text-white";
   const field = "mt-0.5 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm font-normal";
   const warnings = $derived(issues.length - errors.length);
-  const isCow = $derived(sel?.t === "animal" && level.animals[sel.i]?.kind === "cow");
+  const selAnimal = $derived(sel?.t === "animal" ? (level.animals[sel.i] ?? null) : null);
 </script>
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => (spaceDown = false)} />
@@ -1023,7 +1050,10 @@
       {/if}
       {#if opts.brush !== undefined}{@render slider(te("brush"), 20, 240, 5, opts.brush, (v) => setOpt("brush", v))}{/if}
       {#if curRow.gate && opts.o !== undefined}{@render slider(te("gateWidth"), curRow.gate[0], curRow.gate[1], 2, opts.o, (v) => setOpt("o", v), opts.o < passW ? ` → ${passW}` : "")}{/if}
-      {#if curRow.width && opts.w !== undefined}{@render slider(te("bridgeWidth"), curRow.width[0], curRow.width[1], 2, opts.w, (v) => setOpt("w", v))}{/if}
+      {#if curRow.width && opts.w !== undefined}{@render slider(te(curRow.kind === "wall" ? "wallWidth" : "bridgeWidth"), curRow.width[0], curRow.width[1], 2, opts.w, (v) => setOpt("w", v))}{/if}
+      {#if opts.pen !== undefined}
+        <label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" class="h-5 w-5 accent-grass" checked={opts.pen} onchange={(e) => setPen(e.currentTarget.checked)} data-pen />{te("toPen")}</label>
+      {/if}
       </div>
       <div class="flex shrink-0 gap-2">
         <button class="{btn} {helpOpen ? on : plain}" onclick={() => (helpOpen = !helpOpen)} aria-expanded={helpOpen} aria-label={te("moreHelp")} title={te("moreHelp")}>?</button>
@@ -1036,7 +1066,8 @@
         <p>{te(curRow.fx)}</p>
         {#if opts.range}<p>{te("sizeHelp")}</p>{/if}
         {#if opts.o !== undefined}<p>{te("gateHelp", passW)}</p>{/if}
-        {#if opts.w !== undefined}<p>{te("bridgeHelp")}</p>{/if}
+        {#if opts.w !== undefined && curRow.kind === "bridge"}<p>{te("bridgeHelp")}</p>{/if}
+        {#if opts.pen !== undefined}<p>{te("toPenHelp")}</p>{/if}
       </div>
     {:else}
       <p class="mt-1 text-sm leading-snug [@media(max-height:500px)]:hidden">{te(shortHintKey(curTool))}</p>
@@ -1053,6 +1084,8 @@
       </div>
       {#if issues.length === 0}
         <p>{te("noIssues")}</p>
+      {:else if shown.length === 0}
+        <p>{te("hiddenWarnings", warnings)}</p>
       {:else}
         <ul class="space-y-1" data-issues>
           {#each issueGroups as { key, list } (key)}
@@ -1065,6 +1098,7 @@
           {/each}
         </ul>
       {/if}
+      <label class="flex items-center gap-2 font-bold"><input type="checkbox" class="h-5 w-5 accent-grass" bind:checked={showWarnings} data-warnings />{te("showWarnings")}</label>
       <label class="flex items-center gap-2 font-bold"><input type="checkbox" class="h-5 w-5 accent-grass" bind:checked={showFp} />{te("showFootprint")}</label>
       {#if showFp}<p class="text-[0.8125rem] text-ink/70">{te("footprintHelp")}</p>{/if}
     </section>
@@ -1131,7 +1165,7 @@
       <svg viewBox="0 0 16 16" class="h-5 w-5" aria-hidden="true"><path d="M11 3l3 3-3 3M14 6H7a4 4 0 0 0 0 8h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
     <button class="{btn} {panelOpen ? on : plain}" onclick={() => (panelOpen = !panelOpen)} aria-expanded={panelOpen} data-open-panel>
       {te("panel")}
-      {#if issues.length}<span class="min-w-5 rounded px-1 text-sm tabular-nums {errors.length ? 'bg-barn text-white' : 'bg-sun text-ink'}">{errors.length || warnings}</span>{/if}</button>
+      {#if shown.length}<span class="min-w-5 rounded px-1 text-sm tabular-nums {errors.length ? 'bg-barn text-white' : 'bg-sun text-ink'}">{errors.length || warnings}</span>{/if}</button>
     <button class="{btn} {on} px-3 text-lg" onclick={test} data-test aria-label={te("test")}><svg viewBox="0 0 16 16" class="h-4 w-4" aria-hidden="true"><path d="M3 1.500v13L14 8z" fill="currentColor" /></svg><span class="hidden sm:inline">{te("test")}</span></button>
   </div>
 
@@ -1155,7 +1189,13 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 9c0-4 3-6 6-6s4 3 4 5-2 5-5 5-5-1-5-4z" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M11 1.5l1.8 1.8L11 5" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
               <span>{te("a_shape")}</span></button>
           {/if}
-          {#if isCow}
+          {#if selAnimal && canBePenned(selAnimal.kind)}
+            {const penned = $derived(modern.isPenned(selAnimal))}
+            <button class={["sel-btn", penned && "pressed"]} onclick={() => action("pen")} aria-pressed={penned} data-a="pen">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10M8 3v10M13 3v10M1.5 6h13M1.5 10.5h13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+              <span>{te("a_pen")}</span></button>
+          {/if}
+          {#if selAnimal?.kind === "cow"}
             <button class="sel-btn" onclick={() => action("coat")} data-a="coat">
               <svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6" ry="4.5" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="6" cy="7" r="1.6" fill="currentColor" /><circle cx="10.5" cy="9" r="1.2" fill="currentColor" /></svg>
               <span>{te("a_coat")}</span></button>
@@ -1169,6 +1209,11 @@
             <button class="sel-btn" onclick={() => action("flip")} data-a="flip">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h10l-3-3M14 11H4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
               <span>{te("a_flip")}</span></button>
+          {/if}
+          {#if selEl?.kind === "wall"}
+            <button class="sel-btn" onclick={() => action("width")} data-a="width">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12M2 13.5h12M8 4.5v7M6 6.2 8 4.5l2 1.7M6 9.8l2 1.7 2-1.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span>{te("a_width")}</span></button>
           {/if}
           {#if selEl && isLineKind(selEl.kind)}
             <button class="sel-btn" onclick={() => action("kind")} data-a="kind">
@@ -1229,7 +1274,11 @@
     text-align: center;
     max-width: 5.5rem;
   }
-  .sel-btn:hover {
+  .sel-btn.pressed {
+    background: var(--color-grass);
+    color: white;
+  }
+  .sel-btn:not(.pressed):hover {
     background: rgb(46 110 54 / 0.12);
   }
   .sel-btn :global(svg) {

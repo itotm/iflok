@@ -173,7 +173,7 @@
   });
 
   const date = (t: number) => new Date(t).toLocaleDateString(i18n.lang === "it" ? "it-IT" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const herded = (l: ModernLevel) => l.animals.filter((a) => !modern.OBSTACLE_ANIMALS.has(a.kind)).length;
+  const herded = (l: ModernLevel) => l.animals.filter(modern.isPenned).length;
 </script>
 
 {#if editing}

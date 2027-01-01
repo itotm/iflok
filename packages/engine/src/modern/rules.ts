@@ -1,7 +1,8 @@
 // The rules of the footprint (PIANO F5, "regole dell'ingombro"), measured on
 // the engine in the study of the generated scenery. They belong to generator
-// version 1: changing a value changes the footprint of every saved level, so
-// a change needs a new GENERATOR_VERSION (format.ts) with the old values kept.
+// version 2 (D97): changing a value changes the footprint of every saved
+// level, so a change needs a new GENERATOR_VERSION (format.ts). From the first
+// published level of the modern campaign on, the old values must be kept too.
 
 import { sin } from "../detmath.ts";
 
@@ -9,24 +10,25 @@ export const FOOTPRINT_RULES = {
   /** shortest side of a footprint polyline (points): shorter sides join their neighbours when the deviation allows */
   minSeg: 20,
   /** tolerance of the Ramer–Douglas–Peucker simplification of a stroke */
-  rdpEps: 3,
+  rdpEps: 2,
   /** a short side joins its neighbour only if the new line stays this close to the stroke */
-  maxDev: 5,
+  maxDev: 3,
   /** gaps up to this are always closed (welded) */
   weldGap: 12,
   /** concave corners sharper than this (degrees) get a filling segment (under 30° a sheep stays stuck) */
   cornerMin: 45,
-  /** a group of pieces becomes one shape only if it is not bigger than this times the area they already block */
-  maxInflate: 1.5,
-  /** the one shape of a fused group is drawn in by this (points), at most a quarter of the smallest piece's radius */
-  inset: 3,
 } as const;
 
 /** constants of the generators: the skeletons are made to meet the rules when they are generated */
 export const GENC = { minSeg: 20, smallR: 16, band: 3 } as const;
 
 /** capsule radius of the lines: half their drawn width */
-export const HALF_W = { wall: 5.3, fence: 2, hedge: 10 } as const;
+export const HALF_W = { fence: 2, hedge: 10 } as const;
+
+/** the stone walls of 2010, face to face (D98) */
+export const WALL_WIDTH = 22;
+/** the walls without a width of their own: those saved before D98, and the single lines of a 2010 copy */
+export const THIN_WALL = 10.6;
 
 /** width of a stream's current in the engine (twice the 24.5 of the 2010 sliders) */
 export const STREAM_W = 49;

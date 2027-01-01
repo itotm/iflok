@@ -23,11 +23,17 @@ import type { Point } from "../level.ts";
 import { LevelError } from "../userlevel.ts";
 import { DISPLAY } from "../world.ts";
 import { atan2 } from "../detmath.ts";
+import { THIN_WALL } from "./rules.ts";
 
 /** version of this format */
 export const MODERN_FORMAT_VERSION = 1;
-/** version of the generators (generate.ts, footprint.ts, fluids.ts): a published version is frozen */
-export const GENERATOR_VERSION = 1;
+/**
+ * version of the generators (generate.ts, footprint.ts, fluids.ts). 2: every
+ * narrow gap is closed and near pieces keep their shape (D97). The levels of
+ * version 1 were only drafts of the editor: they are brought to this one when
+ * they are read. From the first published campaign on, a version is frozen
+ */
+export const GENERATOR_VERSION = 2;
 
 export type TreeSpecies = "broad" | "fir" | "bare";
 export const TREE_SPECIES: readonly TreeSpecies[] = ["broad", "fir", "bare"];
@@ -105,6 +111,11 @@ export interface LineParams extends Turnable {
   sharp?: boolean;
   exact?: boolean;
   thick?: boolean;
+}
+
+/** a stone wall: w is its width, face to face (22 in 2010, D98) */
+export interface WallParams extends LineParams {
+  w?: number;
 }
 
 /** a stream flowing from pts[0] to its last point; force 1, 2, 3 = the slow, medium and fast currents of 2010 */
@@ -201,7 +212,7 @@ export interface ParamsOf {
   rock: RockParams;
   rocks: RocksParams;
   flowers: FlowersParams;
-  wall: LineParams;
+  wall: WallParams;
   fence: LineParams;
   hedge: LineParams;
   stream: StreamParams;
@@ -261,7 +272,15 @@ export interface AnimalStart {
   a: number;
   /** variant of the picture: the coat of a cow (0, 1, 2 = the three cows of 2010) */
   v?: number;
+  /** the dog has to bring it into a pen (D99); missing: all but cows, bulls and wolves (see isPenned in animals.ts) */
+  pen?: boolean;
 }
+
+/** animals that need not reach a pen unless the level says so: they move (or stand) in the way */
+export const OBSTACLE_ANIMALS: ReadonlySet<AnimalKind> = new Set<AnimalKind>(["cow", "bull", "wolf"]);
+
+/** does this animal have to reach a pen? Never the wolf */
+export const isPenned = (a: Pick<AnimalStart, "kind" | "pen">): boolean => a.kind !== "wolf" && (a.pen ?? !OBSTACLE_ANIMALS.has(a.kind));
 
 export interface DogStart {
   x: number;
@@ -363,7 +382,7 @@ const SCHEMA: { [K in ElementKind]: FieldSpec[] } = {
   rock: [X, Y, f("r", "d", 14, 3, 80), ROT, f("exact", "b", false)],
   rocks: [P(), f("w", "d", 50, 10, 240), f("rmin", "d", 5, 3, 80), f("rmax", "d", 22, 3, 80), f("gap", "d", 30, 0, 80), ROT],
   flowers: [P(), f("w", "d", 60, 10, 240), f("rmin", "d", 3, 1, 20), f("rmax", "d", 7, 1, 20), f("one", "b", false), f("r", "d", 5, 1, 20), ROT],
-  wall: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
+  wall: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false), f("w", "d", THIN_WALL, 8, 40)],
   fence: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
   hedge: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
   stream: [P(), f("sharp", "b", false), f("exact", "b", false), f("force", "i", 2, 1, 3), ROT],
@@ -477,8 +496,7 @@ export function sanitizeModernLevel(raw: unknown): ModernLevel {
   if (!isObj(raw) || !isObj(raw.size)) throw new LevelError("notLevel");
   const v = finite(raw.v) ? Math.round(raw.v) : MODERN_FORMAT_VERSION;
   if (v > MODERN_FORMAT_VERSION) throw new ModernLevelError("newerFormat");
-  const gen = finite(raw.gen) ? Math.max(1, Math.round(raw.gen)) : GENERATOR_VERSION;
-  if (gen > GENERATOR_VERSION) throw new ModernLevelError("newerGenerator");
+  if (finite(raw.gen) && Math.round(raw.gen) > GENERATOR_VERSION) throw new ModernLevelError("newerGenerator");
   const w = Math.round(num(raw.size.x, 0, 1e9, 0));
   const h = Math.round(num(raw.size.y, 0, 1e9, 0));
   const L = MODERN_LIMITS;
@@ -504,6 +522,7 @@ export function sanitizeModernLevel(raw: unknown): ModernLevel {
     if (!kind) continue;
     const out: AnimalStart = { kind, x: coord(a.x), y: coord(a.y), a: angle(a.a) };
     if (kind === "cow") out.v = Math.round(num(a.v, 0, 2, 0));
+    out.pen = isPenned({ kind, pen: typeof a.pen === "boolean" ? a.pen : undefined });
     animals.push(out);
   }
   const dogs = list(raw.dogs, L.dogs).map((d) => ({ x: coord(d.x), y: coord(d.y), a: angle(d.a, 4.712) }));
@@ -512,7 +531,7 @@ export function sanitizeModernLevel(raw: unknown): ModernLevel {
   }));
   return {
     v: MODERN_FORMAT_VERSION,
-    gen,
+    gen: GENERATOR_VERSION,
     id: typeof raw.id === "string" && /^[\w-]{1,40}$/.test(raw.id) ? raw.id : randomId(),
     name: typeof raw.name === "string" ? raw.name.slice(0, L.nameLength) : "",
     size: { x: w, y: h },
@@ -548,7 +567,7 @@ export function newModernLevel(name: string): ModernLevel {
     timeForGold: [30, 30, 30],
     music: "back1",
     elements: [{ id: 1, kind: "pen", shape: 1, look: 2, p: cleanParams("pen", { x: 160, y: 120, r: 70, a: 1.571, o: 54 }) }],
-    animals: [[110, 330], [160, 310], [210, 330], [135, 365], [185, 365]].map(([x, y]) => ({ kind: "sheep" as const, x, y, a: 4.712 })),
+    animals: [[110, 330], [160, 310], [210, 330], [135, 365], [185, 365]].map(([x, y]) => ({ kind: "sheep" as const, x, y, a: 4.712, pen: true })),
     dogs: [{ x: 160, y: 430, a: 4.712 }],
     bonuses: [],
   };
@@ -560,7 +579,8 @@ export function newModernLevel(name: string): ModernLevel {
 // An element is [kind index, id, shape, look, ...its fields in schema order],
 // trailing defaults dropped; numbers are integers: coordinates and sizes in
 // tenths, angles in thousandths, booleans 0/1, a stroke a flat list of tenths
-// written as differences from the previous point. With deflate on top, a full
+// written as differences from the previous point. The last field of an animal
+// says whether it must reach a pen: 0 as its kind does, 1 yes, 2 no. With deflate on top, a full
 // level of about 150 elements is about 3 KB.
 
 const enc10 = (v: number): number => Math.round(v * 10);
@@ -634,7 +654,7 @@ export function toModernCompact(l: ModernLevel): Record<string, unknown> {
         ...trim(specs.map((s) => encodeField(s, p[s.name] ?? s.def)), specs.map((s) => encodeField(s, s.def)))];
     });
   }
-  if (l.animals.length) out.a = l.animals.map((a) => trim([ANIMAL_KINDS.indexOf(a.kind), enc10(a.x), enc10(a.y), enc1000(a.a), a.v ?? 0], [0, 0, 0, 0, 0]));
+  if (l.animals.length) out.a = l.animals.map((a) => trim([ANIMAL_KINDS.indexOf(a.kind), enc10(a.x), enc10(a.y), enc1000(a.a), a.v ?? 0, isPenned(a) === isPenned({ kind: a.kind }) ? 0 : isPenned(a) ? 1 : 2], [0, 0, 0, 0, 0, 0]));
   if (l.dogs.length) out.d = l.dogs.map((d) => [enc10(d.x), enc10(d.y), enc1000(d.a)]);
   if (l.bonuses.length) out.b = l.bonuses.map((b) => b.points.flatMap((q) => [enc10(q.x), enc10(q.y)]));
   return out;
@@ -659,8 +679,8 @@ export function fromModernCompact(c: unknown): ModernLevel {
   const raw = {
     v: c.m, gen, name, size: { x: w, y: h }, timeForGold: [g1, g2, g3], music,
     elements: elements.filter((e) => e !== null),
-    animals: arr(c.a, MODERN_LIMITS.animals).map(([k = 0, x = 0, y = 0, a = 0, v = 0]) =>
-      ({ kind: ANIMAL_KINDS[k as number], x: (x as number) / 10, y: (y as number) / 10, a: (a as number) / 1000, v })),
+    animals: arr(c.a, MODERN_LIMITS.animals).map(([k = 0, x = 0, y = 0, a = 0, v = 0, pen = 0]) =>
+      ({ kind: ANIMAL_KINDS[k as number], x: (x as number) / 10, y: (y as number) / 10, a: (a as number) / 1000, v, ...(pen ? { pen: pen === 1 } : {}) })),
     dogs: arr(c.d, MODERN_LIMITS.dogs).map(([x = 0, y = 0, a = 0]) => ({ x: (x as number) / 10, y: (y as number) / 10, a: (a as number) / 1000 })),
     bonuses: arr(c.b, MODERN_LIMITS.bonuses).map((flat) => {
       const points = [];

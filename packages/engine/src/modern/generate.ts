@@ -16,7 +16,7 @@ import type { Element, ElementKind, ParamsOf } from "./format.ts";
 import type { ModelBase } from "./foot.ts";
 import { bboxPts } from "./geom.ts";
 import {
-  genFence, genFlowers, genHay, genHedge, genPen, genRock, genRocks, genStream, genTree, genWall, genWater, genWood,
+  genFence, genFlowers, genHay, genHedge, genPen, genRock, genRocks, genStream, genTree, genWall, genWater, genWood, wallBox,
   type FenceModel, type FlowersModel, type GenContext, type HayModel, type HedgeModel, type PenModel, type RockModel,
   type RocksModel, type StreamModel, type TreeModel, type WallModel, type WaterModel, type WoodModel,
 } from "./nature.ts";
@@ -134,6 +134,7 @@ export function generateModel<K extends ElementKind>(el: { kind: K; shape: numbe
   const m = gen(el.p, el.shape >>> 0, el.look >>> 0, ctx);
   const rot = (el.p as { rot?: number }).rot;
   if (rot && !OWN_ANGLE.has(el.kind)) rotateModel(m, rotCentre(el.p as { x?: number; y?: number; pts?: Point[] }), rot);
+  if (rot && el.kind === "wall") (m as ModelMap["wall"]).bbox = wallBox(m as ModelMap["wall"]);
   return m;
 }
 

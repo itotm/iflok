@@ -33,7 +33,7 @@
   const T = {
     it: {
       tagline: "Un cane, un gregge, un recinto. Il gioco per iPhone del 2010, rifatto per il browser.",
-      play: "Gioca la versione 2010", editor: "Editor dei livelli", modern: "iFlok moderno",
+      play: "Gioca la versione 2010", editor: "Editor dei livelli", modern: "Gioca la versione moderna",
       storyTitle: "La storia",
       storyIntro: "iFlok è nato da quattro amici che volevano provare a fare un'app: perché no, per fare un'esperienza nuova, e magari per guadagnarci qualcosa. Su una ventina di idee hanno scelto la più immediata: un cane da pastore che porta le pecore nel recinto, un gioco per tutti, bambini compresi. Il giocatore tocca lo schermo, il cane corre verso il dito, le pecore scappano dal cane e si muovono in gruppo; bisogna portarle tutte nel recinto prima che finisca il tempo.",
       timeline: [
@@ -70,13 +70,13 @@
       tipDog: (d: number, v: number) => `${d.toFixed(0)} punti: ${v === 0 ? "nessuna spinta" : `spinta ${v.toFixed(v < 10 ? 1 : 0)}`}`,
       tipFlock: (d: number, v: number) => `${d.toFixed(1)} punti: ${v > 0 ? "respinge" : "attira"} ${Math.abs(v).toFixed(2)}`,
       linksTitle: "Da qui",
-      links: [["classic", "Gioca la versione 2010", "I 40 livelli originali, anche installata sul telefono e senza rete."], ["editor", "Editor dei livelli", "Disegnare livelli con il paesaggio nuovo e gli animali nuovi, provarli subito e condividerli con un file, un link o un QR code. Prima versione, da rifinire."], ["modern", "iFlok moderno", "In arrivo: livelli grandi, il lupo, le galline, il multigiocatore in rete locale. Il paesaggio nuovo si prova già nell'editor."]],
+      links: [["classic", "Gioca la versione 2010", "I 40 livelli originali, anche installata sul telefono e senza rete."], ["modern", "Gioca la versione moderna", "In arrivo: livelli grandi, il lupo, le galline, il multigiocatore in rete locale. Il paesaggio nuovo si prova già nell'editor."], ["editor", "Editor dei livelli", "Disegnare livelli con il paesaggio nuovo e gli animali nuovi, provarli subito e condividerli con un file, un link o un QR code. Prima versione, da rifinire."]],
       sources: "Il codice sorgente", sourcesNote: "GNU GPL 3 o successiva, su GitHub.",
       creditsTitle: "Crediti (2010)", dev: "Sviluppo", graphics: "Grafica", sounds: "Suoni", from: "da", licence: "licenza",
     },
     en: {
       tagline: "A dog, a flock, a pen. The 2010 iPhone game, remade for the browser.",
-      play: "Play the 2010 version", editor: "Level editor", modern: "Modern iFlok",
+      play: "Play the 2010 version", editor: "Level editor", modern: "Play the modern version",
       storyTitle: "The story",
       storyIntro: "iFlok was made by four friends who wanted to try making an app: why not, for a new experience, and maybe to earn something. Out of some twenty ideas they picked the most immediate one: a sheepdog bringing sheep into a pen, a game for everyone, children included. You touch the screen, the dog runs towards your finger, the sheep run away from the dog and move as a flock; you have to bring them all into the pen before time runs out.",
       timeline: [
@@ -113,7 +113,7 @@
       tipDog: (d: number, v: number) => `${d.toFixed(0)} points: ${v === 0 ? "no push" : `push ${v.toFixed(v < 10 ? 1 : 0)}`}`,
       tipFlock: (d: number, v: number) => `${d.toFixed(1)} points: ${v > 0 ? "repels" : "attracts"} ${Math.abs(v).toFixed(2)}`,
       linksTitle: "From here",
-      links: [["classic", "Play the 2010 version", "The 40 original levels, also installed on your phone and offline."], ["editor", "Level editor", "Draw levels with the new scenery and the new animals, try them at once and share them with a file, a link or a QR code. A first version, still to be polished."], ["modern", "Modern iFlok", "Coming soon: large levels, the wolf, the hens, multiplayer on the local network. The new scenery can already be tried in the editor."]],
+      links: [["classic", "Play the 2010 version", "The 40 original levels, also installed on your phone and offline."], ["modern", "Play the modern version", "Coming soon: large levels, the wolf, the hens, multiplayer on the local network. The new scenery can already be tried in the editor."], ["editor", "Level editor", "Draw levels with the new scenery and the new animals, try them at once and share them with a file, a link or a QR code. A first version, still to be polished."]],
       sources: "The source code", sourcesNote: "GNU GPL 3 or later, on GitHub.",
       creditsTitle: "Credits (2010)", dev: "Development", graphics: "Graphics", sounds: "Sounds", from: "from", licence: "licence",
     },
@@ -126,7 +126,7 @@
      and the sheep and the dog of that header (vector drawings from the archive)
      looking at each other over the meadow. It slides under the floating bar. -->
 <section class="hero relative -mt-14 overflow-hidden pt-14">
-  <div class="hero-rays pointer-events-none absolute inset-0" aria-hidden="true"></div>
+  <div class="hero-rays pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true"><div></div></div>
   <svg class="hero-cloud hero-cloud-a pointer-events-none absolute" viewBox="0 0 120 50" aria-hidden="true">
     <path d="M18 44h86a14 14 0 0 0 0-28 22 22 0 0 0-40-8A18 18 0 0 0 34 20 12 12 0 0 0 18 44Z" />
   </svg>
@@ -143,8 +143,8 @@
         <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>
         {t.play}
       </button>
-      <button class="btn-chunky btn-white" onclick={() => go("editor")}>{t.editor}</button>
       <button class="btn-chunky btn-white" onclick={() => go("modern")}>{t.modern}</button>
+      <button class="btn-chunky btn-white" onclick={() => go("editor")}>{t.editor}</button>
     </div>
     {#if pwa.canInstall}
       <p class="mt-4 text-sm text-ink/80"><button class="mr-1 rounded-full bg-ink px-3 py-1 font-bold text-white" onclick={() => pwa.install()}>{i18n.t("install")}</button>
@@ -295,10 +295,25 @@
     --meadow: clamp(150px, 22vw, 270px);
     background: linear-gradient(180deg, #8fd1f3 0%, #c4e8f7 55%, #eaf6ee 100%);
   }
-  /* the sunburst of 2010, soft: pale rays from the sun behind the hills */
+  /* the sunburst of 2010, soft: pale rays from the sun behind the hills, in a
+     very slow turn. A square around the sun, large enough for the corners of
+     the sky however it is turned; the fade stays still, on the parent */
   .hero-rays {
-    background: repeating-conic-gradient(from -3deg at 52% calc(100% - var(--meadow) * 0.26), rgb(255 246 200 / 0.55) 0deg 6deg, transparent 6deg 15deg);
     mask-image: linear-gradient(180deg, transparent 0%, black 45%, black 100%);
+  }
+  .hero-rays div {
+    position: absolute;
+    left: 52%;
+    bottom: calc(var(--meadow) * 0.26);
+    width: max(240vw, 2400px);
+    aspect-ratio: 1;
+    translate: -50% 50%;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from -3deg, rgb(255 246 200 / 0.55) 0deg 6deg, transparent 6deg 15deg);
+    animation: hero-rays 360s linear infinite;
+  }
+  @keyframes hero-rays {
+    to { rotate: 1turn; }
   }
   .hero-sun {
     left: 52%;
@@ -319,19 +334,20 @@
   }
   .hero-meadow {
     height: var(--meadow);
-    margin-top: clamp(-40px, -2vw, -10px);
+    /* room for the heads under the buttons, which on a narrow screen take two rows */
+    margin-top: clamp(8px, 86px - 5.5vw, 44px);
   }
   /* both peek over the green hill: their lower edge is hidden behind it */
   .hero-sheep {
-    left: max(-10px, 5vw);
-    bottom: 27%;
+    left: max(-10px, 3vw);
+    bottom: 42%;
     width: clamp(140px, 27vw, 340px);
     transform-origin: 70% 100%;
     animation: hero-peek 7s ease-in-out infinite;
   }
   .hero-dog {
     right: max(-4px, 6vw);
-    bottom: 30%;
+    bottom: 42%;
     width: clamp(105px, 19vw, 240px);
     transform-origin: 40% 100%;
     animation: hero-peek 7s ease-in-out -3.5s infinite;
@@ -353,6 +369,6 @@
     to { transform: translateX(30vw); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hero-sheep, .hero-dog, .hero-cloud { animation: none; }
+    .hero-sheep, .hero-dog, .hero-cloud, .hero-rays div { animation: none; }
   }
 </style>

@@ -3,14 +3,14 @@
 //
 // Reachability is checked per animal class (D66): every class that has to
 // reach a pen gets its own grid, with the capsules it feels (the closers of
-// gaps narrower than its passable width) and its radius; the cows and the
-// wolf need not reach anything. The dog and the bones use the dog's grid.
+// gaps narrower than its passable width) and its radius; the animals that do
+// not go to the pen (D99) need not reach anything. The dog and the bones use the dog's grid.
 
 import type { Catalog, Point } from "../level.ts";
 import type { AnimalKind, ModernLevel } from "./format.ts";
-import { MODERN_LIMITS } from "./format.ts";
+import { MODERN_LIMITS, isPenned } from "./format.ts";
 import { buildScene, type Scene } from "./scene.ts";
-import { OBSTACLE_ANIMALS, animalRadius } from "./animals.ts";
+import { animalRadius } from "./animals.ts";
 import { DOG_RADIUS, passWidthFor } from "./rules.ts";
 import type { Capsule } from "./footprint.ts";
 import { distToSeg } from "./geom.ts";
@@ -18,16 +18,16 @@ import { distToSeg } from "./geom.ts";
 export type ModernIssueCode =
   | "noDog" | "manyDogs" | "noPen" | "noSheep" | "outside" | "onEdge" | "inObstacle" | "inPen" | "penSmall"
   | "unreachable" | "dogUnreachable" | "bonusPoints" | "bonusInPen" | "bonusUnreachable" | "goldOrder" | "manyAnimals"
-  | "narrowGap" | "penNarrow" | "tooComplex";
+  | "penNarrow" | "tooComplex";
 
 export interface ModernIssue {
   code: ModernIssueCode;
   severity: "error" | "warning";
-  /** what it is about: an element (by id; `other` for a gap between two), an animal, a dog or a bone (by index) */
-  ref?: { element?: number; other?: number; animal?: number; dog?: number; bonus?: number; point?: number };
+  /** what it is about: an element (by id), an animal, a dog or a bone (by index) */
+  ref?: { element?: number; animal?: number; dog?: number; bonus?: number; point?: number };
   /** where, for the editor to show it */
   at?: Point;
-  /** narrowGap, penNarrow: free width of the gap; unreachable: the animal class */
+  /** penNarrow: free width of the entrance; unreachable: the animal class */
   width?: number;
   kind?: AnimalKind;
 }
@@ -119,7 +119,7 @@ export function validateModernLevel(level: ModernLevel, classic: Catalog, given?
   const size = level.size;
   const goals = f.goals;
 
-  const penned = level.animals.map((a, index) => ({ a, index })).filter((e) => !OBSTACLE_ANIMALS.has(e.a.kind));
+  const penned = level.animals.map((a, index) => ({ a, index })).filter((e) => isPenned(e.a));
   if (level.dogs.length === 0) err("noDog");
   if (level.dogs.length > 1) warn("manyDogs");
   if (goals.length === 0) err("noPen");
@@ -129,7 +129,7 @@ export function validateModernLevel(level: ModernLevel, classic: Catalog, given?
 
   const feels = (c: Capsule, r: number) => !c.upper && c.gap < passWidthFor(r);
   const actors = [
-    ...level.animals.map((a, index) => ({ ref: { animal: index }, p: { x: a.x, y: a.y }, r: animalRadius(a.kind, classic), penned: !OBSTACLE_ANIMALS.has(a.kind) })),
+    ...level.animals.map((a, index) => ({ ref: { animal: index }, p: { x: a.x, y: a.y }, r: animalRadius(a.kind, classic), penned: isPenned(a) })),
     ...level.dogs.map((d, index) => ({ ref: { dog: index }, p: { x: d.x, y: d.y }, r: DOG_RADIUS, penned: false })),
   ];
   for (const a of actors) {
@@ -148,13 +148,10 @@ export function validateModernLevel(level: ModernLevel, classic: Catalog, given?
   }, 0);
   if (goals.length && flockArea > penArea) warn("penSmall");
 
-  // gaps the rules left open between elements: a trap for the animals wider than the gap
   const widths = [...scene.widths.byKind.values(), passWidthFor(DOG_RADIUS)];
   for (const g of f.flags) {
     if (!widths.some((w) => g.d < w)) continue;
-    const at = { x: (g.p.x + g.q.x) / 2, y: (g.p.y + g.q.y) / 2 };
-    if (g.kind === "penNarrow") warn("penNarrow", { ref: { element: g.a }, at, width: g.d });
-    else warn("narrowGap", { ref: { element: g.a, other: g.b }, at, width: g.d });
+    warn("penNarrow", { ref: { element: g.id }, at: { x: (g.p.x + g.q.x) / 2, y: (g.p.y + g.q.y) / 2 }, width: g.d });
   }
 
   level.bonuses.forEach((b, index) => {

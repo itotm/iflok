@@ -32,7 +32,7 @@ export interface Row {
   /** limits of the size (radius) and the range a tap draws from */
   abs?: [number, number];
   def?: [number, number];
-  /** bridge: deck width min, max, default */
+  /** bridge, wall: width min, max, default */
   width?: [number, number, number];
   /** pen: entrance min, max, default */
   gate?: [number, number, number];
@@ -58,7 +58,7 @@ const ROW_LIST: Row[] = [
   { id: "fir", name: "r_fir", kind: "tree", sp: "fir", abs: [14, 70], def: [16, 30], tools: ["fir", "firMany"], fx: "fx_tree" },
   { id: "bare", name: "r_bare", kind: "tree", sp: "bare", abs: [14, 70], def: [18, 34], tools: ["bare", "bareMany"], fx: "fx_bare" },
   { id: "rock", name: "r_rock", kind: "rock", abs: [5, 60], def: [5, 22], tools: ["rock", "rocks"], fx: "fx_rock" },
-  { id: "wall", name: "r_wall", kind: "wall", tools: ["wall", "wallFree"], fx: "fx_line" },
+  { id: "wall", name: "r_wall", kind: "wall", width: [8, 36, modern.WALL_WIDTH], tools: ["wall", "wallFree"], fx: "fx_line" },
   { id: "fence", name: "r_fence", kind: "fence", tools: ["fence", "fenceFree"], fx: "fx_line" },
   { id: "hedge", name: "r_hedge", kind: "hedge", tools: ["hedge", "hedgeFree"], fx: "fx_line" },
   { id: "stream", name: "r_stream", kind: "stream", tools: ["stream", "streamFree"], fx: "fx_stream" },
@@ -139,12 +139,17 @@ export function hintKey(t: Tool): EditorTextKey {
 
 // ---------------------------------------------------------------- remembered settings
 
-/** per row: the size range, the last half used, the bridge width, the pen entrance; per tool: the brush width */
+/** per row: the size range, the last half used, the width (bridge, wall), the pen entrance, whether the animal goes into the pen; per tool: the brush width */
 export interface RowState {
   range: [number, number] | null;
   last: string;
   w?: number;
   o?: number;
+  pen?: boolean;
+}
+/** every animal can be one the dog has to bring into the pen, but the wolf (D99) */
+export function canBePenned(k: AnimalKind): boolean {
+  return k !== "wolf";
 }
 const saved = load<{ rows?: Record<string, Partial<RowState>>; brush?: Record<string, number> }>("editor.tools", {});
 export const rowState: Record<string, RowState> = {};
@@ -153,11 +158,13 @@ for (const r of ROW_LIST) {
   const s: RowState = { range: r.def ? [...r.def] : null, last: r.tools[0] };
   if (r.width) s.w = r.width[2];
   if (r.gate) s.o = r.gate[2];
+  if (r.animal && canBePenned(r.animal)) s.pen = modern.SHEEP_FAMILY.has(r.animal);
   const old = saved.rows?.[r.id];
   if (old) {
     if (s.range && Array.isArray(old.range) && r.abs) s.range = [clamp(old.range[0], r.abs[0], r.abs[1]), clamp(old.range[1], r.abs[0], r.abs[1])];
     if (old.last && r.tools.includes(old.last)) s.last = old.last;
     if (typeof old.w === "number" && r.width) s.w = clamp(old.w, r.width[0], r.width[1]);
+    if (typeof old.pen === "boolean" && s.pen !== undefined) s.pen = old.pen;
     if (typeof old.o === "number" && r.gate) s.o = clamp(old.o, r.gate[0], r.gate[1]);
   }
   rowState[r.id] = s;
@@ -400,7 +407,7 @@ export function gestureResult(g: Gesture, ctx: GestureContext, L: Label): Gestur
         } else pts[last] = snapEnd(pts[last], kind, ctx, snaps, old.id);
         const all = thin([...base, ...pts.slice(1)], 1);
         const op = old.p as modern.StreamParams & modern.LineParams;
-        const e = { ...makeElement(kind, { pts: all, sharp: op.sharp, exact: op.exact, thick: op.thick, force: op.force }, old.shape, old.look), id: old.id };
+        const e = { ...makeElement(kind, { pts: all, sharp: op.sharp, exact: op.exact, thick: op.thick, force: op.force, w: (op as modern.WallParams).w }, old.shape, old.look), id: old.id };
         return el(e, `${L(closed ? "l_closed" : "l_extended")} · ${Math.round(polyLen(all))} pt`, { replaces: old.id, snaps });
       }
       pts[0] = snapEnd(pts[0], kind, ctx, snaps);
@@ -410,7 +417,8 @@ export function gestureResult(g: Gesture, ctx: GestureContext, L: Label): Gestur
         snaps.push(pts[0]);
         closed = true;
       } else pts[last] = snapEnd(pts[last], kind, ctx, snaps);
-      const e = makeElement(kind, straight ? { pts: thin(pts, 1), sharp: true } : { pts }, g.seed);
+      const w = rowState[t.row].w;
+      const e = makeElement(kind, straight ? { pts: thin(pts, 1), sharp: true, w } : { pts, w }, g.seed);
       const label = (straight ? `${Math.round(dist(pts[0], pts[last]))} pt` : closed ? L("l_closed") : "") + (snaps.length && !closed ? ` · ${L("l_snapped")}` : "");
       return el(e, label, { snaps });
     }
@@ -443,17 +451,17 @@ export function gestureResult(g: Gesture, ctx: GestureContext, L: Label): Gestur
       return el(e, `${sizeLabel(r, R.abs!)} · ${L("l_gate", modern.penGate(e.p as modern.PenParams, passW))}`);
     }
     case "flock": {
-      if (!g.moved) return { t: "animals", animals: [{ kind: "sheep", ...at, a: modern.normAngle(Math.random() * Math.PI * 2) }], label: "", snaps: [] };
+      if (!g.moved) return { t: "animals", animals: [{ kind: "sheep", ...at, a: modern.normAngle(Math.random() * Math.PI * 2), pen: rowState.sheep.pen }], label: "", snaps: [] };
       const r = Math.round(clamp(d, 18, 220));
       const sheep = modern.flockPositions(at.x, at.y, r, g.seed).map((s) => ({
-        kind: "sheep" as const, x: Math.round(s.x * 10) / 10, y: Math.round(s.y * 10) / 10, a: modern.normAngle(s.a),
+        kind: "sheep" as const, x: Math.round(s.x * 10) / 10, y: Math.round(s.y * 10) / 10, a: modern.normAngle(s.a), pen: rowState.sheep.pen,
       }));
       return { t: "animals", animals: sheep, label: L("l_sheep", sheep.length), snaps: [] };
     }
     case "animal": {
       const kind = R.animal!;
       const a = g.moved ? modern.normAngle(snap15(Math.atan2(cur.y - g.w0.y, cur.x - g.w0.x))) : modern.normAngle(4.712);
-      const animal: modern.AnimalStart = { kind, ...at, a };
+      const animal: modern.AnimalStart = { kind, ...at, a, pen: rowState[t.row].pen ?? false };
       if (kind === "cow") animal.v = g.seed % 3;
       return { t: "animals", animals: [animal], label: g.moved ? `${degOf(a)}°` : "", snaps: [] };
     }

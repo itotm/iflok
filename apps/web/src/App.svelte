@@ -36,8 +36,8 @@
   // the start page is reached from the logo
   const nav: { id: Page; label: TextKey }[] = [
     { id: "classic", label: "navClassic" },
-    { id: "editor", label: "navEditor" },
     { id: "modern", label: "navModern" },
+    { id: "editor", label: "navEditor" },
   ];
   const t = i18n.t;
   let scrollY = $state(0);

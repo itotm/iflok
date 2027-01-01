@@ -28,7 +28,7 @@ const input = (i: number) => ({ pressed: true, screen: { x: 160 + 120 * Math.sin
 /** a scene from hand-made footprint pieces: one element per entry of `elements` */
 function handScene(elements: modern.RawFoot[][], widths: { min: number; max: number }, kind: modern.ElementKind = "rocks"): modern.Scene {
   const models = elements.map((foot, i) => ({ kind, id: i + 1, model: { foot, bbox: { x0: 0, y0: 0, x1: 0, y1: 0 } } })) as unknown as modern.ElementModel[];
-  return { widths: { ...widths, byKind: new Map() }, models, footprint: modern.buildFootprint(models, elements.map(() => 1), widths) };
+  return { widths: { ...widths, byKind: new Map() }, models, footprint: modern.buildFootprint(models, elements.map(() => 1), widths, { x: 1e4, y: 1e4 }) };
 }
 
 // ---------------------------------------------------------------- format
@@ -84,13 +84,32 @@ test("the footprint is deterministic and locked", () => {
   const busy = modern.buildScene(busyLevel(), catalog);
   const converted = pack.levels.flatMap((l) => footNumbers(modern.buildScene(modern.convertClassicLevel(l, catalog).level, catalog).footprint));
   // a change here changes the footprint of published levels: it needs a new GENERATOR_VERSION
-  assert.equal(fingerprint(footNumbers(a.footprint)), "62d7224a");
-  assert.equal(fingerprint(footNumbers(busy.footprint)), "83f6dc2f");
-  assert.equal(fingerprint(converted), "5619c58d");
+  assert.equal(fingerprint(footNumbers(a.footprint)), "42d0db68");
+  assert.equal(fingerprint(footNumbers(busy.footprint)), "3cdb8135");
+  assert.equal(fingerprint(converted), "7dce8bf7");
   // the copies saved before D70 have no `thick`: their walls stay lines
   const thin = (l: modern.ModernLevel): modern.ModernLevel => ({ ...l, elements: l.elements.map((e) => ({ ...e, p: { ...e.p, thick: undefined } }) as unknown as modern.Element) });
   const before = pack.levels.flatMap((l) => footNumbers(modern.buildScene(modern.sanitizeModernLevel(thin(modern.convertClassicLevel(l, catalog).level)), catalog).footprint));
-  assert.equal(fingerprint(before), "5212984d");
+  assert.equal(fingerprint(before), "38ac6a0c");
+});
+
+test("a gap too narrow with the edge of the meadow is closed", () => {
+  const rock = (x: number, r: number) => ({ id: 1, kind: "rock" as const, shape: 1, look: 1, p: { x, y: 200, r } });
+  const links = (x: number, kinds: modern.AnimalKind[]) => {
+    const base = modern.newModernLevel("Edge");
+    const level = modern.sanitizeModernLevel({ ...base, elements: [rock(x, 20)], animals: kinds.map((kind, i) => ({ kind, x: 150, y: 60 + i * 60, a: 0 })) });
+    const f = modern.buildScene(level, catalog).footprint;
+    const left = Math.min(...f.capsules.filter((c) => !c.link).map((c) => Math.min(c.x1, c.x2) - c.r));
+    return { left, closers: f.capsules.filter((c) => c.link && Math.min(c.x1, c.x2) <= 0) };
+  };
+  const narrow = links(38, ["sheep"]);
+  assert.ok(narrow.left > 5 && narrow.left < 25, `gap ${narrow.left}`);
+  assert.equal(narrow.closers.length, 1);
+  assert.equal(narrow.closers[0].gap, 0, "closed for everyone");
+  assert.equal(links(60, ["sheep"]).closers.length, 0, "sheep pass");
+  const cow = links(60, ["sheep", "cow"]).closers;
+  assert.equal(cow.length, 1);
+  assert.ok(cow[0].gap >= 30 && cow[0].gap < 60, "closed for the cow only");
 });
 
 test("the look seed changes the look, never the footprint", () => {
@@ -100,7 +119,7 @@ test("the look seed changes the look, never the footprint", () => {
   const m1 = modern.generateModels(els, ctx);
   const m2 = modern.generateModels(relook, ctx);
   const w = { min: 30, max: 60 };
-  assert.deepEqual(footNumbers(modern.buildFootprint(m1, els.map((e) => e.look), w)), footNumbers(modern.buildFootprint(m2, relook.map((e) => e.look), w)));
+  assert.deepEqual(footNumbers(modern.buildFootprint(m1, els.map((e) => e.look), w, { x: 1000, y: 1000 })), footNumbers(modern.buildFootprint(m2, relook.map((e) => e.look), w, { x: 1000, y: 1000 })));
   assert.notDeepEqual(JSON.stringify(m1), JSON.stringify(m2));
 });
 
@@ -136,36 +155,51 @@ test("lines: few long sides, close to the stroke", () => {
   }
 });
 
-test("gaps: welded, fused, closed per animal, or reported between elements", () => {
+test("gaps: every one too narrow for an animal is closed for it, and the pieces keep their shape", () => {
   const trunk = (x: number) => ({ t: "circle" as const, x, y: 100, r: 6 });
   const w = { min: 30, max: 60 };
-  // one gesture, gap 8: welded and fused into one shape
-  let s = handScene([[trunk(100), trunk(120)]], w);
-  assert.equal(s.footprint.stats.merged, 1);
-  assert.equal(s.footprint.capsules.length, 1);
-  assert.equal(s.footprint.capsules[0].gap, 0);
-  // one gesture, gap 20 (under the smallest width): one shape for everyone
-  s = handScene([[trunk(100), trunk(132)]], w);
-  assert.equal(s.footprint.stats.merged, 1);
-  assert.ok(s.footprint.capsules.every((c) => c.gap === 0));
-  // one gesture, gap 40: a closer that only animals wider than 40 feel
-  s = handScene([[trunk(100), trunk(152)]], w);
-  assert.equal(s.footprint.stats.merged, 0);
-  const closers = s.footprint.capsules.filter((c) => c.link);
-  assert.equal(closers.length, 1);
-  assert.ok(Math.abs(closers[0].gap - 40) < 1e-9);
-  // the same with sheep only (max width 30): nothing to close
-  s = handScene([[trunk(100), trunk(152)]], { min: 30, max: 30 });
-  assert.equal(s.footprint.capsules.filter((c) => c.link).length, 0);
-  // two elements, gap 20: reported, not closed
-  s = handScene([[trunk(100)], [trunk(132)]], w);
-  assert.equal(s.footprint.capsules.length, 2);
-  assert.equal(s.footprint.flags.length, 1);
-  assert.equal(s.footprint.flags[0].kind, "narrowGap");
-  assert.ok(Math.abs(s.footprint.flags[0].d - 20) < 1e-9);
+  const links = (s: modern.Scene) => s.footprint.capsules.filter((c) => c.link);
+  for (const two of [false, true]) {
+    // the same inside a gesture and between two elements
+    const pair = (x: number, widths = w) => handScene(two ? [[trunk(100)], [trunk(x)]] : [[trunk(100), trunk(x)]], widths);
+    // gap 8, a weld, and gap 20, under the smallest width: closed for everyone, each trunk still there
+    for (const x of [120, 132]) {
+      const s = pair(x);
+      assert.equal(s.footprint.capsules.filter((c) => !c.link && c.r === 6).length, 2);
+      assert.deepEqual(links(s).map((c) => c.gap), [0]);
+      assert.ok(links(s)[0].r < 6, "the closer is thinner than the trunks");
+    }
+    // gap 40: a closer that only animals wider than 40 feel
+    const closers = links(pair(152));
+    assert.equal(closers.length, 1);
+    assert.ok(Math.abs(closers[0].gap - 40) < 1e-9);
+    // the same with sheep only (max width 30): nothing to close
+    assert.equal(links(pair(152, { min: 30, max: 30 })).length, 0);
+    assert.equal(pair(132).footprint.flags.length, 0);
+  }
   // three in a row: the outer pair is not a gap of its own (the middle one is in the way)
-  s = handScene([[trunk(100), trunk(152), trunk(204)]], w);
-  assert.equal(s.footprint.capsules.filter((c) => c.link).length, 2);
+  assert.equal(links(handScene([[trunk(100), trunk(152), trunk(204)]], w)).length, 2);
+});
+
+test("corridors between two walls are closed at both mouths, corners only when sharp", () => {
+  const wall = (pts: [number, number][]) => [{ t: "line" as const, pts: pts.map(([x, y]) => ({ x, y })), rad: 5 }];
+  const links = (els: [number, number][][], widths: { min: number; max: number; all?: number[] }) =>
+    handScene(els.map(wall), widths, "wall").footprint.capsules.filter((c) => c.link);
+  // two parallel walls with 25 free points between them, 200 long
+  const par: [number, number][][] = [[[100, 100], [300, 100]], [[100, 135], [300, 135]]];
+  let L = links(par, { min: 30, max: 60 });
+  assert.equal(L.length, 2);
+  assert.deepEqual(L.map((c) => Math.round(c.x1)).sort(), [100, 300]);
+  assert.ok(L.every((c) => c.gap === 0), "too narrow for everyone");
+  // wide enough for sheep, not for cows
+  L = links([par[0], [[100, 150], [300, 150]]], { min: 30, max: 60, all: [30, 60] });
+  assert.deepEqual(L.map((c) => Math.round(c.gap)), [40, 40]);
+  // two walls that open like a funnel: one closer for each width, where it becomes wide enough
+  L = links([par[0], [[100, 120], [300, 200]]], { min: 30, max: 60, all: [30, 60] });
+  assert.ok(L.length >= 2 && L.some((c) => c.gap === 0) && L.some((c) => c.gap > 30 && c.gap < 60));
+  // a T and a square corner: nothing to close; a corner of about 20 degrees: closed
+  assert.equal(links([par[0], [[200, 100], [200, 300]]], { min: 30, max: 60 }).length, 0);
+  assert.ok(links([par[0], [[100, 100], [280, 165]]], { min: 30, max: 60 }).length > 0);
 });
 
 test("lines: sharp corners filled, pockets closed, pen entrances never closed", () => {
@@ -177,11 +211,12 @@ test("lines: sharp corners filled, pockets closed, pen entrances never closed", 
   s = handScene([[{ t: "line", pts: [{ x: 100, y: 100 }, { x: 100, y: 180 }, { x: 124, y: 180 }, { x: 124, y: 100 }], rad: 2 }]], w, "fence");
   const pocket = s.footprint.capsules.filter((c) => c.link);
   assert.equal(pocket.length, 1);
-  assert.ok(pocket[0].gap > 19 && pocket[0].gap < 21);
+  assert.equal(pocket[0].gap, 0, "20 is too narrow for a sheep");
+  assert.ok(Math.min(pocket[0].y1, pocket[0].y2) < 105, "closed at the mouth, not at the bottom");
   // the same shape as a pen: reported only
   s = handScene([[{ t: "line", pts: [{ x: 100, y: 100 }, { x: 100, y: 180 }, { x: 124, y: 180 }, { x: 124, y: 100 }], rad: 2, pen: true }]], w, "pen");
   assert.equal(s.footprint.capsules.filter((c) => c.link).length, 0);
-  assert.equal(s.footprint.flags[0]?.kind, "penNarrow");
+  assert.equal(s.footprint.flags.length, 1);
 });
 
 test("a nearly straight row of hives is one capsule; ponds and mud have none", () => {
@@ -259,7 +294,7 @@ test("a wood with 40-point gaps lets a sheep through and stops a cow, without we
       lowest = Math.max(lowest, a.position.y);
     }
     if (kind === "sheep") assert.ok(lowest > 300, `the sheep did not pass (${lowest})`);
-    else assert.ok(lowest < 240 - 5 - a.r + 0.5, `the cow got into the wood (${lowest})`);
+    else assert.ok(lowest < 240 - 2 - a.r + 0.5, `the cow got into the wood (${lowest})`);
   }
 });
 
@@ -285,6 +320,33 @@ test("the new animals are in the catalog; the wolf stands still", () => {
   assert.equal(w.objectiveNumber, 5, "the wolf need not be penned");
 });
 
+test("the level says which animals go into the pen (D99)", () => {
+  const base = modern.newModernLevel("pen");
+  const at = (kind: modern.AnimalKind, pen?: boolean) => ({ kind, x: 160, y: 120, a: 0, ...(pen === undefined ? {} : { pen }) });
+  // a level without the field keeps the rule it was made with: all but cows, bulls and wolves
+  const old = modern.sanitizeModernLevel({ ...base, animals: [at("sheep"), at("pig"), at("cow"), at("bull"), at("wolf"), at("wolf", true)] });
+  assert.deepEqual(old.animals.map((a) => a.pen), [true, true, false, false, false, false]);
+  // a pen for cows: the cows inside win the level, the sheep outside does not count
+  const level = modern.sanitizeModernLevel({ ...base, animals: [at("cow", true), { ...at("sheep", false), x: 40, y: 400 }, { ...at("hen-white", false), x: 60, y: 440 }] });
+  assert.deepEqual({ ...modern.fromModernCompact(JSON.parse(JSON.stringify(modern.toModernCompact(level)))), id: level.id }, level);
+  const w = new modern.ModernWorld(level, catalog, 2, "touch", 1);
+  assert.equal(w.objectiveNumber, 1);
+  w.step({ pressed: false, screen: { x: 0, y: 0 } });
+  assert.equal(w.sheepInObjective, 1);
+  assert.equal(w.objectivesReached, true);
+  const codes = modern.validateModernLevel(level, catalog).map((i) => i.code);
+  assert.ok(codes.includes("inPen") && !codes.includes("noSheep"));
+  assert.ok(modern.validateModernLevel({ ...level, animals: level.animals.slice(1) }, catalog).some((i) => i.code === "noSheep"));
+});
+
+test("a wide wall is solid to its square corners", () => {
+  const level = modern.sanitizeModernLevel({ ...modern.newModernLevel("wall"), elements: [{ id: 1, kind: "wall", shape: 1, look: 1, p: { pts: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 200 }], sharp: true, w: 22 } }] });
+  const caps = modern.buildScene(level, catalog).footprint.capsules;
+  const depth = (x: number, y: number) => Math.min(...caps.map((c) => modern.geom.distToSeg(x, y, c.x1, c.y1, c.x2, c.y2) - c.r));
+  for (const [x, y] of [[90, 90], [90, 110], [210, 90], [190, 210], [210, 210]]) assert.ok(depth(x, y) < 1, `corner ${x},${y}: ${depth(x, y)}`);
+  for (const [x, y] of [[85, 100], [150, 85], [215, 150], [180, 120]]) assert.ok(depth(x, y) > 3, `outside ${x},${y}`);
+});
+
 // ---------------------------------------------------------------- conversion and checks
 
 test("the 40 classic levels convert 1:1", () => {
@@ -298,10 +360,13 @@ test("the 40 classic levels convert 1:1", () => {
     assert.deepEqual(mills, l.number === 40 ? [{ x: 445, y: 216, r: 70.1, rot: 0, exact: true }] : [], `level ${l.number}: windmills`);
     const scene = modern.buildScene(level, catalog);
     const f = scene.footprint;
-    // every segment and circle of 2010 is one capsule, with the same points (to the tenth)
+    // every segment of 2010 is one capsule, with the same points (to the tenth), or the face of a wide wall (D98)
     const lower = l.linearObstacles.filter((o) => Math.hypot(o.x2 - o.x1, o.y2 - o.y1) >= 0.5);
-    assert.equal(f.capsules.length, lower.length + l.circularObstacles.length, `level ${l.number}`);
-    assert.equal(f.capsules.filter((c) => c.link).length, 0, `level ${l.number}: closers in a 2010 copy`);
+    const wide = f.capsules.filter((c) => !c.link && scene.models[c.group].kind === "wall" && c.r > 8);
+    const walls = scene.models.flatMap((m) => (m.kind === "wall" && m.model.w > 16 ? [m.model] : []));
+    assert.equal(walls.length > 0, [11, 21, 22, 23, 24, 31, 34, 37, 40].includes(l.number), `level ${l.number}: wide walls`);
+    assert.ok(walls.every((w) => w.w >= 19.5 && w.w <= 27), `level ${l.number}: a wall as wide as no wall of 2010`);
+    assert.ok(f.capsules.filter((c) => !c.link).length >= l.circularObstacles.length);
     const key = (x1: number, y1: number, x2: number, y2: number) => {
       const a = `${x1.toFixed(1)},${y1.toFixed(1)}`;
       const b = `${x2.toFixed(1)},${y2.toFixed(1)}`;
@@ -310,10 +375,16 @@ test("the 40 classic levels convert 1:1", () => {
     const have = new Set(f.capsules.filter((c) => c.x1 !== c.x2 || c.y1 !== c.y2).map((c) => key(c.x1, c.y1, c.x2, c.y2)));
     for (const o of lower) {
       if (o.upper) continue;
-      assert.ok(have.has(key(o.x1, o.y1, o.x2, o.y2)), `level ${l.number}: segment ${o.x1},${o.y1} ${o.x2},${o.y2} lost`);
+      if (have.has(key(o.x1, o.y1, o.x2, o.y2))) continue;
+      for (let k = 0; k <= 10; k++) {
+        const x = o.x1 + ((o.x2 - o.x1) * k) / 10;
+        const y = o.y1 + ((o.y2 - o.y1) * k) / 10;
+        const d = Math.min(...f.capsules.filter((c) => !c.link).map((c) => modern.geom.distToSeg(x, y, c.x1, c.y1, c.x2, c.y2) - c.r));
+        assert.ok(wide.length > 0 && d < 4.5, `level ${l.number}: segment ${o.x1},${o.y1} ${o.x2},${o.y2} lost (${d})`);
+      }
     }
     // the walls are as thick as they are drawn (D70), and nobody starts inside one
-    for (const c of f.capsules) if (scene.models[c.group].kind === "wall") assert.equal(c.r, modern.HALF_W.wall);
+    for (const c of f.capsules) if (!c.link && scene.models[c.group].kind === "wall") assert.ok(c.r === modern.THIN_WALL / 2 || walls.length > 0);
     const issues = modern.validateModernLevel(level, catalog, scene);
     assert.deepEqual(issues.filter((i) => i.severity === "error" || /nreachable/.test(i.code)), [], `level ${l.number}`);
     level.animals.forEach((a, i) => {

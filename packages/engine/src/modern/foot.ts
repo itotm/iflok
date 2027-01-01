@@ -16,8 +16,8 @@ export type RawFoot =
    * other; upper: on the upper layer (the deck of a bridge, as in 2010)
    */
   | { t: "capsule"; a: Point; b: Point; r: number; open?: boolean; upper?: boolean; exact?: boolean }
-  /** a wall, fence or hedge (or the fence of a pen): a polyline with a radius, simplified by the rules */
-  | { t: "line"; pts: Point[]; rad: number; pen?: boolean; exact?: boolean }
+  /** a wall, fence or hedge (or the fence of a pen): a polyline with a radius, simplified by the rules; corners: what its square corners add to it */
+  | { t: "line"; pts: Point[]; rad: number; pen?: boolean; exact?: boolean; corners?: { a: Point; b: Point; r: number }[] }
   /** the deck of a bridge: a zone of the upper layer (no current, no mud) */
   | { t: "deck"; pts: Point[] }
   /** crossing this segment switches between the ground and the upper layer (the ends of a bridge, 2010 "gates") */
