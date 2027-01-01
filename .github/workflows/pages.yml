@@ -22,7 +22,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # graphics and sounds are in Git LFS: kept in the cache of the workflow,
       # so that every run does not download them again from the LFS quota
       - run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
@@ -33,7 +33,7 @@ jobs:
           restore-keys: lfs-
       - run: git lfs pull
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
