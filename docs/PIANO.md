@@ -122,7 +122,7 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 
 01/01/2027:
 
-- Dipendenze aggiornate a blocchi, prima quelle sicure: Svelte 5.64, Vite 8.4.6, Tailwind 4.3.5, TypeScript 7.1 per il motore, pnpm 12.31; poi Fredoka 6, Node 26 (LTS) per i controlli, le azioni `checkout` e `setup-node` 7. Per ultimo TypeScript 7.1 anche per il sito: svelte-check 4.8 lo accetta in modo sperimentale, con il pacchetto `@sveltejs/ts-content-mapper`. Confronto con TypeScript 6 su una configurazione più severa: gli stessi 810 errori, negli stessi punti, in circa metà tempo. Svelte 5.64 segnala come superati `use:`, `class:` e `{@const}` nell'editor: 12 avvisi, nessun errore.
+- Dipendenze aggiornate a blocchi, prima quelle sicure: Svelte 5.64, Vite 8.4.6, Tailwind 4.3.5, TypeScript 7.1 per il motore, pnpm 12.31; poi Fredoka 6, Node 26 (LTS) per i controlli, le azioni `checkout` e `setup-node` 7. Per ultimo TypeScript 7.1 anche per il sito: svelte-check 4.8 lo accetta in modo sperimentale, con il pacchetto `@sveltejs/ts-content-mapper`. Confronto con TypeScript 6 su una configurazione più severa: gli stessi 810 errori, negli stessi punti, in circa metà tempo. Tolti i 12 avvisi di Svelte 5.64: nell'editor `use:`, `class:` e `{@const}` sostituiti con `{@attach}`, `class` con oggetti e `{const … = $derived(…)}`; nel gioco del 2010 un ruolo ARIA sul contenitore.
 - Risposte a D70-D74 e D76-D79; muri delle copie del 2010 spessi come il disegno (D70).
 
 ## 4. Architettura

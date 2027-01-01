@@ -47,20 +47,20 @@
 
 <nav class="rail" aria-label={te("categories")}>
   {#each GROUPS as g (g.id)}
-    {@const on = open && group === g.id}
-    <button class="cat" class:on data-group={g.id} aria-expanded={on} onclick={() => toggle(g.id)}>
-      <canvas use:thumb={{ row: g.icon, s: 44, v: spritesVersion }} aria-hidden="true"></canvas>
+    {const on = $derived(open && group === g.id)}
+    <button class={["cat", { on }]} data-group={g.id} aria-expanded={on} onclick={() => toggle(g.id)}>
+      <canvas {@attach thumb(g.icon, 44, spritesVersion)} aria-hidden="true"></canvas>
       <span>{te(g.name)}</span>
     </button>
   {/each}
 </nav>
 {#if open}
-  <div class="shelf" class:over={!docked} data-shelf={group}>
+  <div class={["shelf", { over: !docked }]} data-shelf={group}>
     {#key group}
       <div class="cards" role="group" aria-label={te(GROUPS.find((g) => g.id === group)!.name)}>
         {#each GROUPS.find((g) => g.id === group)!.rows as r (r)}
-          <button class="card" class:on={row === r} data-row={r} aria-pressed={row === r} onclick={() => choose(r)}>
-            <canvas use:thumb={{ row: r, s: 80, v: spritesVersion }} aria-hidden="true"></canvas>
+          <button class={["card", { on: row === r }]} data-row={r} aria-pressed={row === r} onclick={() => choose(r)}>
+            <canvas {@attach thumb(r, 80, spritesVersion)} aria-hidden="true"></canvas>
             <span>{te(ROWS[r].name)}</span>
           </button>
         {/each}

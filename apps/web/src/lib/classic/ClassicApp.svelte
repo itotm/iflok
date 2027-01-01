@@ -169,7 +169,7 @@
 </script>
 
 <div class="game-screen fixed inset-x-0 bottom-0 z-50 touch-none overflow-hidden bg-[#1f4d26] select-none" bind:clientWidth={width} bind:clientHeight={height}
-  onpointerdowncapture={firstTouch}>
+  role="presentation" onpointerdowncapture={firstTouch}>
   <div class="absolute top-1/2 left-1/2 h-[480px] w-[320px] overflow-hidden"
     style="transform: translate(-50%, -50%) scale({scale}); font-family: {HELVETICA}">
 

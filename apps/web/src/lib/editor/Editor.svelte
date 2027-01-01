@@ -1001,12 +1001,12 @@
       {#if curRow.tools.length === 2}
         <div class="flex overflow-hidden rounded-lg border border-line bg-white" role="group">
           {#each curRow.tools as t (t)}
-            {@const v = TOOLS[t].variant ?? "one"}
+            {const v = $derived(TOOLS[t].variant ?? "one")}
             <button class="flex min-h-11 items-center gap-1.5 px-3 font-display font-semibold {tool === t ? 'bg-grass text-white' : ''}" data-tool={t} aria-pressed={tool === t} onclick={() => chooseVariant(t)}>
               {#if v === "one"}
-                <canvas use:thumb={{ row: curRow.id, s: 24, v: spritesVersion }} class="h-6 w-6 rounded" aria-hidden="true"></canvas>
+                <canvas {@attach thumb(curRow.id, 24, spritesVersion)} class="h-6 w-6 rounded" aria-hidden="true"></canvas>
               {:else if v === "many"}
-                <span class="flex gap-px" aria-hidden="true">{#each [0, 1, 2] as i (i)}<canvas use:thumb={{ row: curRow.id, s: 16, v: spritesVersion }} class="h-4 w-4 rounded-sm"></canvas>{/each}</span>
+                <span class="flex gap-px" aria-hidden="true">{#each [0, 1, 2] as i (i)}<canvas {@attach thumb(curRow.id, 16, spritesVersion)} class="h-4 w-4 rounded-sm"></canvas>{/each}</span>
               {:else}
                 <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true"><path d={v === "straight" ? "M4 18 20 6" : "M4 17c3-9 6 3 9-4s5-6 7-7"} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
               {/if}
@@ -1056,8 +1056,8 @@
       {:else}
         <ul class="space-y-1" data-issues>
           {#each issueGroups as { key, list } (key)}
-            {@const at = Math.min(issueAt[key] ?? 0, list.length - 1)}
-            {@const i = list[at]}
+            {const at = $derived(Math.min(issueAt[key] ?? 0, list.length - 1))}
+            {const i = $derived(list[at])}
             <li><button class="flex w-full items-start gap-1 rounded-lg px-2 py-2 text-left {i.severity === 'error' ? 'bg-barn/15 text-barn' : 'bg-sun/25'}"
               onclick={() => nextIssue(key, list)} title={list.length > 1 ? te("issueNext") : undefined}>
               <span class="flex-1">{i.severity === "error" ? "⛔" : "⚠"} {issueText(i)}</span>

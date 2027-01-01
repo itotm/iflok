@@ -84,9 +84,9 @@ export function drawThumb(canvas: HTMLCanvasElement, row: string, s = 36): void 
   drawScenery(c, scene, ABOVE, { t: 0.3 });
 }
 
-/** a Svelte action: draws a row's picture in the canvas, again when the animal pictures arrive (v) */
-export function thumb(canvas: HTMLCanvasElement, arg: { row: string; s: number; v: number }) {
-  const paint = (a: typeof arg) => drawThumb(canvas, a.row, a.s);
-  paint(arg);
-  return { update: paint };
-}
+/**
+ * a Svelte attachment: draws a row's picture in the canvas. Svelte runs it
+ * again when an argument changes, so the version of the animal pictures, not
+ * used here, repaints it when they arrive
+ */
+export const thumb = (row: string, s: number, _spritesVersion: number) => (canvas: HTMLCanvasElement): void => drawThumb(canvas, row, s);
