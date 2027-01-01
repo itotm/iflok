@@ -3,7 +3,8 @@
   // sideways (D83), with the indicators of 2010 and
   // simple menus of the site instead of the 2010 ones. The three controls of 2010
   // (touch, d-pad, tilt) and the keyboard. In the editor, at the end of a
-  // game the time can become the gold time.
+  // game the time can become the gold time; in the campaign (`campaign`) the
+  // records are kept and the next level follows.
   import { onMount } from "svelte";
   import {
     medalFor, modern,
@@ -20,22 +21,34 @@
   import { Tilt, requestTilt, tiltAvailable } from "../classic/tilt.ts";
   import { te } from "./texts.ts";
 
-  let { level, catalog, test = false, onClose, onGold }: {
+  let { level, catalog, test = false, campaign, onClose, onGold }: {
     level: modern.ModernLevel;
     catalog: Catalog;
     test?: boolean;
+    campaign?: {
+      number: number;
+      hint: string;
+      difficulty: Difficulty;
+      open: (d: Difficulty) => boolean;
+      best: (d: Difficulty) => number | null;
+      /** keeps the time; true when it is a record */
+      won: (d: Difficulty, seconds: number, medal: string | null) => boolean;
+      next?: () => void;
+    };
     onClose: () => void;
     onGold?: (d: Difficulty, seconds: number) => void;
   } = $props();
 
   type Phase = "choose" | "loading" | "playing" | "paused" | "won" | "lost";
   let phase = $state<Phase>("choose");
-  let difficulty = $state<Difficulty>(2);
+  // svelte-ignore state_referenced_locally
+  let difficulty = $state<Difficulty>(campaign?.difficulty ?? 2);
   const canTilt = tiltAvailable();
   const savedControl = load<ControlType>("play.control", progress.control);
   let control = $state<ControlType>(savedControl === "tilt" && !canTilt ? "touch" : savedControl);
   let notice = $state("");
-  let result = $state({ time: 0, medal: null as string | null });
+  let result = $state({ time: 0, medal: null as string | null, eaten: 0, record: false, noGold: false });
+  let lostToWolf = $state(false);
   let goldDone = $state(false);
   let pressed = $state(false);
   let width = $state(320);
@@ -171,9 +184,17 @@
     pressed = false;
     const w = world!;
     if (w.outcome === "success") {
-      result = { time: w.seconds, medal: medalFor(w.seconds / w.timeForGold, difficulty) };
+      const earned = medalFor(w.seconds / w.timeForGold, difficulty);
+      // the gold is for a whole flock: whoever let the wolf eat gets the silver at most
+      const noGold = earned === "gold" && w.eaten > 0;
+      const medal = noGold ? "silver" : earned;
+      result = { time: w.seconds, medal, eaten: w.eaten, record: campaign?.won(difficulty, w.seconds, medal) ?? false, noGold };
       phase = "won";
-    } else phase = "lost";
+    } else {
+      result = { time: w.seconds, medal: null, eaten: w.eaten, record: false, noGold: false };
+      lostToWolf = w.eaten >= w.eatenToLose;
+      phase = "lost";
+    }
   }
 
   function pause() {
@@ -244,7 +265,7 @@
   }
 
   onMount(() => {
-    void prepare(2);
+    void prepare(difficulty);
     const visibility = () => document.hidden && pause();
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -298,7 +319,8 @@
     {#if phase !== "playing" && phase !== "loading"}
       <div class="absolute inset-0 flex touch-auto overflow-y-auto bg-black/55 p-3">
         <div class="m-auto w-full max-w-[20rem] space-y-3 rounded-lg border border-line bg-paper p-4 text-center text-ink">
-          <h2 class="text-lg leading-tight font-black text-grass">{level.name || te("untitled")}</h2>
+          <h2 class="text-lg leading-tight font-black text-grass">{campaign ? `${campaign.number}. ` : ""}{level.name || te("untitled")}</h2>
+          {#if campaign && phase === "choose"}<p class="text-sm">{campaign.hint}</p>{/if}
           {#if notice}<p class="rounded bg-hay/60 p-2 text-xs">{notice}</p>{/if}
           {#if phase === "choose"}
             <div class="flex justify-center gap-1" role="radiogroup" aria-label={te("control")}>
@@ -314,7 +336,11 @@
             {#if upright}<p class="rounded bg-hay/60 p-2 text-xs font-bold">{te("turnPhone")}</p>{/if}
             <div class="grid grid-cols-3 gap-2">
               {#each DIFFICULTIES as [d, key] (d)}
-                <button class="min-h-11 rounded-lg px-1 py-2 text-sm font-bold {d === 2 ? 'bg-grass text-white' : 'border-2 border-grass text-grass'}" onclick={() => start(d)}>{te(key)}</button>
+                {const open = $derived(campaign?.open(d) ?? true)}
+                {const best = $derived(campaign?.best(d) ?? null)}
+                <button class="min-h-11 rounded-lg px-1 py-2 text-sm font-bold disabled:opacity-40 {d === difficulty ? 'bg-grass text-white' : 'border-2 border-grass text-grass'}" disabled={!open}
+                  title={open ? undefined : te("locked")} onclick={() => start(d)}>{te(key)}
+                  {#if best !== null}<span class="block text-xs font-normal tabular-nums" aria-label={te("best", formatTime(best))}>{formatTime(best)}</span>{/if}</button>
               {/each}
             </div>
             <button class="text-sm underline" onclick={close}>{te("close")}</button>
@@ -325,10 +351,12 @@
               <button class="rounded-lg border-2 border-ink/30 px-3 py-2 font-bold" onclick={close}>{te("exit")}</button>
             </div>
           {:else}
-            <p class="font-bold">{phase === "won" ? te("won") : te("lost")}</p>
+            <p class="font-bold">{phase === "won" ? te("won") : te(lostToWolf ? "lostWolf" : "lost")}</p>
             {#if phase === "won"}
               <p class="text-2xl font-black tabular-nums">{formatTime(result.time)}</p>
               {#if result.medal}<p class="text-sm">{te(`medal_${result.medal}` as "medal_gold")}</p>{/if}
+              {#if result.record}<p class="text-sm font-bold text-grass">{te("newRecord")}</p>{/if}
+              {#if result.eaten}<p class="text-sm">{te("eaten", result.eaten)}{#if result.noGold}. {te("noGold")}{/if}</p>{/if}
               {#if test && onGold}
                 {#if goldDone}
                   <p class="text-sm font-bold text-grass">{te("goldSet")}</p>
@@ -339,8 +367,13 @@
               {/if}
             {/if}
             <div class="grid gap-2">
-              <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={() => start(difficulty)}>{te("restart")}</button>
-              <button class="rounded-lg border-2 border-ink/30 px-3 py-2 font-bold" onclick={close}>{te("close")}</button>
+              {#if phase === "won" && campaign?.next}
+                <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={campaign.next}>{te("nextLevel")}</button>
+                <button class="rounded-lg border-2 border-grass px-3 py-2 font-bold text-grass" onclick={() => start(difficulty)}>{te("restart")}</button>
+              {:else}
+                <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={() => start(difficulty)}>{te("restart")}</button>
+              {/if}
+              <button class="rounded-lg border-2 border-ink/30 px-3 py-2 font-bold" onclick={close}>{te(campaign ? "levelList" : "close")}</button>
             </div>
           {/if}
         </div>

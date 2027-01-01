@@ -1,14 +1,18 @@
 <script lang="ts">
   import Home from "./lib/Home.svelte";
   import ClassicApp from "./lib/classic/ClassicApp.svelte";
-  import Placeholder from "./lib/Placeholder.svelte";
   import { i18n, type Lang, type TextKey } from "./lib/i18n.svelte.ts";
   import { pwa } from "./lib/pwa.svelte.ts";
 
-  // the editor is a file of its own, loaded the first time it is opened (D91); offline it comes from the cache as the rest
+  // the editor and the modern levels are files of their own, loaded the first time they are opened (D91); offline they come from the cache as the rest
   let editorApp: Promise<typeof import("./lib/editor/EditorApp.svelte")> | null = null;
   const loadEditor = () => (editorApp ??= import("./lib/editor/EditorApp.svelte").catch((e) => {
     editorApp = null;
+    throw e;
+  }));
+  let modernApp: Promise<typeof import("./lib/modern/ModernApp.svelte")> | null = null;
+  const loadModern = () => (modernApp ??= import("./lib/modern/ModernApp.svelte").catch((e) => {
+    modernApp = null;
     throw e;
   }));
 
@@ -42,6 +46,13 @@
   const t = i18n.t;
   let scrollY = $state(0);
 </script>
+
+{#snippet failed()}
+  <div class="space-y-3 p-8 text-center" role="alert">
+    <p>{t("loadFailed")}</p>
+    <button class="rounded-lg bg-grass px-4 py-2 font-bold text-white" onclick={() => location.reload()}>{t("reload")}</button>
+  </div>
+{/snippet}
 
 <svelte:window onpopstate={follow} onhashchange={follow} bind:scrollY />
 
@@ -84,13 +95,16 @@
       {:then { default: EditorApp }}
         <EditorApp {route} {go} />
       {:catch}
-        <div class="space-y-3 p-8 text-center" role="alert">
-          <p>{t("loadFailed")}</p>
-          <button class="rounded-lg bg-grass px-4 py-2 font-bold text-white" onclick={() => location.reload()}>{t("reload")}</button>
-        </div>
+        {@render failed()}
       {/await}
     {:else}
-      <Placeholder title={t("modernTitle")}>{t("modernText")}</Placeholder>
+      {#await loadModern()}
+        <p class="p-8 text-center" role="status">{t("loading")}</p>
+      {:then { default: ModernApp }}
+        <ModernApp />
+      {:catch}
+        {@render failed()}
+      {/await}
     {/if}
   </main>
 

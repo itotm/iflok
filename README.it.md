@@ -15,11 +15,12 @@ Questo repository lo porta sul web, tutto nel browser:
 - un **editor dei livelli** nel browser (PC e tablet): disegni un livello, lo
   provi subito e lo condividi con un file `.iflok`, un collegamento o un QR
   code, senza server;
-- un **iFlok moderno** con livelli più grandi, la grafica rimasta fuori dal
-  gioco e i livelli fatti con l'editor, da scaricare e condividere.
+- un **iFlok moderno** con 40 livelli nuovi, sempre più grandi, il paesaggio
+  generato e gli animali rimasti fuori dal gioco: galline, maiali, oche,
+  l'asino, il lupo.
 
-Si gioca su **[iflok.itotm.org](https://iflok.itotm.org)**. Il gioco del 2010
-e l'editor sono fatti; il moderno è in lavorazione. Il piano di sviluppo è in
+Si gioca su **[iflok.itotm.org](https://iflok.itotm.org)**. Il prossimo
+passo è il multigiocatore in rete locale. Il piano di sviluppo è in
 [docs/PIANO.md](docs/PIANO.md).
 
 Niente va online: niente account, classifiche o tracciamento. Progressi e
@@ -30,9 +31,9 @@ QR code.
 
 | Cartella | Contenuto |
 |---|---|
-| `packages/engine` | simulazione (porting fedele del codice del 2010), formati dei livelli (livelli classici in `levels/classic.json`; livelli dell'editor, controlli, file `.iflok` e collegamenti in `userlevel.ts` e `archive.ts`) |
+| `packages/engine` | simulazione (porting fedele del codice del 2010), formati dei livelli (livelli classici in `levels/classic.json`, moderni in `levels/modern.json`; livelli dell'editor, controlli, file `.iflok` e collegamenti in `userlevel.ts` e `archive.ts`) |
 | `apps/web` | sito: Svelte 5, Tailwind CSS 4, disegno su canvas, editor dei livelli in `src/lib/editor`, disegno del paesaggio generato del moderno in `src/lib/modern` |
-| `scripts` | `import-classic.ts`: converte il database dei livelli originale e importa grafica, suoni e video dall'archivio |
+| `scripts` | `import-classic.ts`: converte il database dei livelli originale e importa grafica, suoni e video dall'archivio; `modern-design.ts` e `modern-levels.ts`: il disegno dei 40 livelli moderni, i controlli e i tempi; `herding.ts`: il cane simulato che li gioca |
 | `docs` | piano di sviluppo |
 
 ## Come si avvia

@@ -298,7 +298,7 @@ test("a wood with 40-point gaps lets a sheep through and stops a cow, without we
   }
 });
 
-test("the new animals are in the catalog; the wolf stands still", () => {
+test("the new animals are in the catalog", () => {
   const cat = modern.modernCatalog(catalog);
   for (const k of modern.ANIMAL_KINDS) {
     assert.ok(cat.sheep[k]?.params, `${k}: no behaviour`);
@@ -311,13 +311,100 @@ test("the new animals are in the catalog; the wolf stands still", () => {
   assert.equal(cat.sheep["cow:2"].images.body, "cow3_body.png");
   assert.equal(modern.passWidthFor(cat.sheep.cow.r), 60);
   assert.equal(modern.passWidthFor(cat.sheep.sheep.r), 30);
-  const level = { ...modern.newModernLevel("wolf"), animals: [...modern.newModernLevel("x").animals, { kind: "wolf" as const, x: 250, y: 250, a: 1 }] };
+  // their character (D100): the sheep's parameters, times a few factors
+  const sheep = cat.sheep.sheep.params![1];
+  assert.equal(cat.sheep.rabbit.params![1].modulusSaturation, sheep.modulusSaturation * 1.25);
+  assert.equal(Math.abs(cat.sheep.rabbit.params![1].farFlockCoefficient), 0);
+  assert.deepEqual(cat.sheep.sheep.params, catalog.sheep["1"].params);
+});
+
+/** a meadow of 640×640 with eight sheep in the middle, a pen in the corner and a wolf (v: 1 hungry) */
+function wolfLevel(v: number): modern.ModernLevel {
+  return modern.sanitizeModernLevel({
+    ...modern.newModernLevel("wolf"), size: { x: 640, y: 640 },
+    animals: [...Array.from({ length: 8 }, (_, i) => ({ kind: "sheep", x: 260 + 30 * (i % 4), y: 330 + 30 * (i >> 2), a: 0 })), { kind: "wolf", x: 460, y: 480, a: 3, v }],
+    dogs: [{ x: 30, y: 610, a: 0 }],
+  });
+}
+
+test("the wolf goes after the flock, and the flock runs away from it (D101)", () => {
+  const level = wolfLevel(0);
+  const w = new modern.ModernWorld(level, catalog, 2, "touch", 3);
+  const without = new modern.ModernWorld({ ...level, animals: level.animals.slice(0, 8) }, catalog, 2, "touch", 3);
+  const wolf = w.sheep[8];
+  const middle = (x: modern.ModernWorld) => x.sheep.slice(0, 8).reduce((s, a) => s + a.position.x + a.position.y, 0) / 8;
+  for (let i = 0; i < 140; i++) w.step({ pressed: false });
+  assert.deepEqual(wolf.position, { x: 460, y: 480 }, "it sleeps for the first five seconds");
+  for (let i = 0; i < 300; i++) w.step({ pressed: false });
+  for (let i = 0; i < 440; i++) without.step({ pressed: false });
+  assert.ok(Math.hypot(wolf.position.x - 460, wolf.position.y - 480) > 60, "it moved");
+  assert.ok(Math.abs(middle(w) - middle(without)) > 25, "the flock has moved away");
+  assert.equal(w.sheep.length, 9, "this one does not eat");
+  assert.equal(w.objectiveNumber, 8, "the wolf need not be penned");
+});
+
+test("the wolf runs from the dog and keeps away from a pen (D101)", () => {
+  const level = { ...wolfLevel(0), dogs: [{ x: 520, y: 520, a: 0 }] };
+  const w = new modern.ModernWorld(level, catalog, 2, "touch", 3);
+  const wolf = w.sheep[8];
+  const from = Math.hypot(wolf.position.x - 520, wolf.position.y - 520);
+  for (let i = 0; i < 40; i++) w.step({ pressed: false });
+  assert.ok(Math.hypot(wolf.position.x - 520, wolf.position.y - 520) > from + 60);
+  const pen = w.objectives[0];
+  for (let i = 0; i < 2000 && w.outcome === "playing"; i++) {
+    w.step({ pressed: false });
+    assert.ok(Math.hypot(wolf.position.x - pen.position.x, wolf.position.y - pen.position.y) > pen.r, "the wolf is in the pen");
+  }
+});
+
+test("a hungry wolf eats, and the level is lost past a quarter of the flock (D101)", () => {
+  const w = new modern.ModernWorld(wolfLevel(1), catalog, 2, "touch", 5);
+  w.timeLimit = 600;
+  assert.equal(w.eatenToLose, 3);
+  let eaten = 0;
+  while (w.outcome === "playing") {
+    w.step({ pressed: false });
+    if (w.eaten === eaten) continue;
+    assert.equal(w.eaten, ++eaten);
+    assert.equal(w.sheep.length, 9 - eaten);
+    assert.equal(w.kinds.length, 9 - eaten);
+    assert.equal(w.starts.length, 9 - eaten);
+    assert.equal(w.kinds.at(-1), "wolf");
+    assert.equal(w.objectiveNumber, 8 - eaten);
+  }
+  assert.equal(w.outcome, "fail");
+  assert.equal(w.eaten, 3);
+  assert.ok(w.timeLeft > 0);
+  // the hungry one survives the links
+  assert.equal(modern.fromModernCompact(JSON.parse(JSON.stringify(modern.toModernCompact(wolfLevel(1))))).animals[8].v, 1);
+});
+
+test("who comes out from under a bridge stays on the ground", () => {
+  const level = modern.sanitizeModernLevel({
+    ...modern.newModernLevel("bridge"), size: { x: 400, y: 480 },
+    elements: [
+      { id: 1, kind: "pen", shape: 1, look: 1, p: { x: 340, y: 60, r: 50, a: 1.57, o: 54 } },
+      { id: 2, kind: "stream", shape: 2, look: 2, p: { pts: [{ x: 200, y: -20 }, { x: 200, y: 500 }], force: 3 } },
+      { id: 3, kind: "bridge", shape: 3, look: 3, p: { pts: [{ x: 140, y: 240 }, { x: 262, y: 240 }], w: 60 } },
+    ],
+    animals: Array.from({ length: 8 }, (_, i) => ({ kind: i % 3 ? "sheep" : "hen-white", x: 40 + 25 * (i % 4), y: 220 + 30 * (i >> 2), a: 0 })),
+    dogs: [{ x: 20, y: 240, a: 0 }],
+  });
   const w = new modern.ModernWorld(level, catalog, 2, "touch", 1);
-  assert.equal(w.sheep[0].orientation, level.animals[0].a, "animals start with their heading");
-  const wolf = w.sheep[w.kinds.indexOf("wolf")];
-  for (let i = 0; i < 200; i++) w.step(input(i));
-  assert.deepEqual(wolf.position, { x: 250, y: 250 });
-  assert.equal(w.objectiveNumber, 5, "the wolf need not be penned");
+  w.timeLimit = 1e6;
+  const r = modern.rng(9);
+  let to = { x: 200, y: 240 };
+  let onDeck = 0;
+  for (let i = 0; i < 8000 && w.outcome === "playing"; i++) {
+    if (i % 25 === 0) to = { x: 130 + r() * 150, y: 190 + r() * 100 };
+    w.step({ pressed: true, screen: { x: to.x + w.offset.x, y: to.y + w.offset.y } });
+    for (const a of [...w.sheep, ...w.dogs]) {
+      if (!a.upper) continue;
+      onDeck++;
+      assert.ok(a.position.x > 120 && a.position.x < 282 && a.position.y > 205 && a.position.y < 275, `up in the air at ${a.position.x}, ${a.position.y}`);
+    }
+  }
+  assert.ok(onDeck > 100, "nobody used the bridge");
 });
 
 test("the level says which animals go into the pen (D99)", () => {
@@ -521,6 +608,7 @@ test("the view changes only the camera, which never shows past the edge", () => 
   const scene = modern.buildScene(level, catalog);
   const small = new modern.ModernWorld(level, catalog, 2, "touch", 5, { scene });
   const wide = new modern.ModernWorld(level, catalog, 2, "touch", 5, { scene, view: { x: 700, y: 330 } });
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6);
   for (let i = 0; i < 300; i++) {
     const p = { x: level.size.x * (0.5 + 0.45 * Math.sin(i / 40)), y: level.size.y * (0.5 + 0.45 * Math.cos(i / 55)) };
     for (const w of [small, wide]) {
@@ -530,7 +618,8 @@ test("the view changes only the camera, which never shows past the edge", () => 
         else assert.ok(w.offset[k] <= 0 && w.offset[k] >= w.view[k] - w.size[k]);
       }
     }
+    // the finger goes through the camera and back, so it can differ by a rounding (1e-13), which
+    // grows at every step: the two games are compared while it is still that
+    if (i < 150) small.sheep.forEach((s, n) => { near(s.position.x, wide.sheep[n].position.x); near(s.position.y, wide.sheep[n].position.y); });
   }
-  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6);
-  small.sheep.forEach((s, i) => { near(s.position.x, wide.sheep[i].position.x); near(s.position.y, wide.sheep[i].position.y); });
 });

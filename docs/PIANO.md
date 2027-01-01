@@ -131,6 +131,15 @@ Fonte: il repository `iflok-archivio` (copia completa di sorgenti, grafica e ver
 - Editor: animali, cane e osso alla stessa scala nello scaffale; «Mostra avvisi» nel pannello Livello (gli errori si vedono sempre).
 - Editor: la categoria Muri si chiama Ostacoli. Ridisegnati tronco, spaventapasseri e zucche, nella vista un po' frontale di cartello e fienile: il tronco mostra una sola faccia tagliata, quella più vicina a chi guarda; lo spaventapasseri è in piedi sul palo, con faccia, cappello e mani di paglia; le zucche hanno gli spicchi, il picciolo e le foglie dietro. Gli ingombri non cambiano.
 - Prova con un cane simulato, 40 copie del 2010 per 4 partite e 96 prati casuali pieni di sassi, prima e dopo: pecore nel recinto 9,4% e 8,8%, animali fermi con il cane che si muove vicino meno dello 0,4% in entrambi i casi. Nelle 40 copie tutti gli animali, i cani e gli ossi restano raggiungibili.
+- **Campagna moderna** (D102-D105): 40 livelli nuovi, da 320×480 a 2048×2048 punti e da 4 a 46 animali, con nomi e suggerimenti in italiano e in inglese. Ogni elemento, ogni animale e ogni opzione dell'editor compare almeno una volta: steccati e pozzanghere, muri, fieno, ruscelli e ponti, pulcini, stagni, conigli, capre, maiali, mucche e tori, lupi, prima timorosi e poi affamati. I disegni stanno in `scripts/modern-design.ts`; `scripts/modern-levels.ts` li controlla, li gioca, calcola i tempi e scrive `packages/engine/levels/modern.json`. Un test blocca gli ingombri: cambiare un generatore richiede una versione nuova.
+- Pagina della campagna su `#modern`: anteprima di ogni livello, medaglie, lucchetti, record per difficoltà, livello seguente dopo la vittoria.
+- Lupo (D101) e carattere degli animali nuovi (D100).
+- **Ponti**: chi usciva da sotto un ponte attraverso la sua entrata finiva sul piano di sopra, in mezzo al prato, e da lì niente lo toccava più: il livello non si poteva vincere. Ora sull'impalcato si sale solo entrando da fuori. Trovato dal cane simulato; prima 182.931 posizioni su 198.058 del piano di sopra erano fuori dal ponte, dopo 0 su 28.688.
+- **Angoli**: un animale che spingeva verso l'angolo tra due ostacoli poteva scivolare sul posto per tutta la partita. Ora un passo che non porta da nessuna parte lo fa girare a caso, come nel 2010. Trovato dal cane simulato nel livello 39; su 310 partenze in un angolo, fermi per più di 5 secondi prima 2, dopo 0.
+- **Foci dei ruscelli**: dove un ruscello esce dal campo la corrente teneva gli animali contro il bordo per tutta la partita. Ora negli ultimi 20 punti l'acqua gira verso la riva più vicina. Nei livelli nuovi, animali ancora fermi alla foce dopo 15 secondi: prima 19 su 90, dopo 0.
+- Mappa in alto a destra: al massimo un terzo dello schermo, perché nei livelli più grandi a un decimo della grandezza ne copriva più di metà.
+- Editor: si parte anche da una copia di un livello moderno, dall'elenco dei propri livelli o dal pannello Livello, come già per quelli del 2010; pulsante «Affamato» per i lupi.
+- **Giocabilità verificata con un cane simulato** (`scripts/herding.ts`), non a mano: gira dietro al gregge e lo spinge lungo la via più breve verso il recinto, con le stesse regole del gioco. Nell'ultimo giro ha vinto tutte le 333 partite: ogni livello alle tre difficoltà, tre partite per ciascuna fino al 34 (sei nel 7) e una dal 35 al 40. Una partita va dai 3-5 secondi del primo livello ai 4-6 minuti del 40. I tempi dell'oro a normale vanno da 14 a 317 secondi. Le regole nuove danno risultati identici al bit in Firefox e in Node.
 
 ## 4. Architettura
 
@@ -311,10 +320,10 @@ Ogni fase finisce con test verdi, sito funzionante in locale e questo piano aggi
   - **editor** (D43, D44): una tavolozza. Per ogni tipo di elemento due strumenti affiancati: **uno** (premi e trascina per la grandezza; un tocco ne mette uno di grandezza casuale nell'intervallo scelto) e **tanti** (premi e trascina per dipingerne molti: bosco, sassi sparsi, prato; per stagno e fango più macchie che si fondono). I covoni di fieno hanno solo lo strumento singolo, i fiori solo quello per tanti. Ogni elemento scelto si ruota da una maniglia (disegno e ingombro insieme, senza cambiare la forma; per il recinto gira l'apertura, per un animale è l'orientamento di partenza). Per muri, staccionate, siepi e ruscelli i due strumenti sono pezzo dritto e mano libera. Tre tipi di alberi: latifoglie, abeti (irregolari), alberi spogli (o con poche foglie piccole, come in primavera) con i rami attraverso cui si vede. Per muri, staccionate, siepi e ruscelli un tocco senza trascinare non fa niente: le linee si fanno solo trascinando e si allungano ripartendo da un'estremità (D49). Elementi simili che si toccano (pozze di fango, stagni, siepi) si disegnano come una forma sola, senza contorni interni; nei dati restano separati. L'editor si usa anche da iPad, quindi niente dipende dalla tastiera: accanto al riquadro dell'elemento scelto ci sono i pulsanti delle azioni (nuovo aspetto, nuova forma, duplica, elimina e quelle del tipo, come inverti il verso del ruscello o gira l'apertura del recinto); le scorciatoie restano come aggiunta sul PC. Nuovo aspetto lascia l'ingombro com'è, nuova forma lo cambia (D40). I dettagli strumento per strumento si definiscono sulla pagina di prova
 - **animali** (D35): i disegni del 2010, identici, a risoluzione più alta. L'archivio ha i disegni vettoriali in tre parti (corpo, testa, ombra) di pecora, pecora nera, agnello, montone, mucche, toro, cane e lupo: riesportati e allineati al riquadro dello sprite del 2010 coincidono con gli sprite (provato su pecora, pecora nera, agnello, mucche, toro e cane; le mucche hanno piccole differenze di colore da controllare). Il file della testa del montone contiene il disegno intero ed è da separare; il lupo non ha uno sprite del 2010 con cui confrontarlo. Il disegno vettoriale della mucca marrone chiaro ha la testa color crema e i marroni più spenti dello sprite: i colori si prendono dallo sprite del 2010. L'agnello si disegna più piccolo (0,8), perché nei disegni è grande quasi come la pecora. Anche delle galline e del maiale l'archivio ha i disegni vettoriali (`storico/2010-09-sviluppo/images/eps personaggi/`, figura intera): divisi in corpo e testa e allineati, coincidono con gli sprite del 2010. Nell'editor: clic per un animale, trascinare solo per il gregge di pecore
 - livelli composti da componenti (formato v2), ombre automatiche, livelli grandi con zoom (anche con due dita) e mappa
-- correzione dei difetti del 2010, tranne il cane sotto il dito (sezione 10, D94): simulazione fatta il 31/12/2026; record, sblocchi e livelli con la nuova campagna
-- nuovi attori: lupo, galline, toro, agnello, montone, tutti usati nei nuovi livelli. Il lupo nei primi livelli spaventa soltanto le pecore e il cane lo mette in fuga; salendo di livello le mangia (se ne perdi troppe il livello è perso). Il comportamento degli altri si definisce costruendo i livelli.
+- correzione dei difetti del 2010, tranne il cane sotto il dito (sezione 10, D94): simulazione fatta il 31/12/2026; record, sblocchi e livelli con la nuova campagna (01/01/2027)
+- [x] nuovi attori (01/01/2027, D100, D101): lupo, galline, toro, agnello, montone e gli animali nuovi, tutti usati nei nuovi livelli
 - pioggia e altri effetti, acqua animata
-- nuova campagna di livelli + livelli dell'utente + livelli condivisi
+- [x] nuova campagna di 40 livelli (01/01/2027, D102-D105), livelli dell'utente, livelli condivisi; da fare: prove a mano e sui dispositivi veri, e ritocco dei tempi
 - replay e fantasma del record
 - grafica nuova dove manca qualcosa (da decidere più avanti)
 
@@ -352,7 +361,7 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 2. F3 (presentazione, fatta).
 3. F4 (editor, fatto).
 4. F7, pubblicazione (anticipata, D34).
-5. F5, che estende il formato v2.
+5. F5: la campagna è pubblicata; restano le prove a mano e sui dispositivi veri, il ritocco dei tempi, replay e fantasma del record, pioggia ed effetti.
 6. F6, multigiocatore, partendo dalla pagina di prova `#lan`.
 
 ## 8. Decisioni prese (29/11/2026)
@@ -418,7 +427,7 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 50 | Larghezza di passaggio calcolata dall'animale più grande del livello (30 punti con le sole pecore, 60 con le mucche); apertura del recinto regolabile, mai più stretta del passaggio. |
 | 62 | File di arnie piegate: va bene che nei varchi l'ingombro superi il disegno fino a circa 4 punti. |
 | 63 | Carro di fieno messo trascinando: le stanghe verso il dito. |
-| 64 | Lupo fermo in gioco finché non se ne decide il comportamento. |
+| 64 | Lupo fermo in gioco finché non se ne decide il comportamento (sostituita da D101). |
 | 65 | Montone: raggio 12 in un riquadro di 32 punti, come nei dati del 2010. |
 | 66 | Larghezza di passaggio per animale (09/12/2026): ogni animale ha la sua (2 × raggio + 6, arrotondata a 10: 30 per pecore, agnelli e cane, 60 per le mucche). Le capsule che chiudono varchi e sacche portano la larghezza del varco chiuso, e un animale le sente solo se il varco è più stretto del suo passaggio: in un bosco le pecore passano tra tronchi a 40 punti, le mucche no, e nessuna si incastra. Precisa D50. |
 | 67 | Recinto messo trascinando: la lunghezza dà la grandezza, la direzione l'entrata; la larghezza dell'entrata si regola con una maniglia, mai sotto il passaggio. |
@@ -450,6 +459,12 @@ Si seguono le fasi nell'ordine; il multigiocatore (F6) viene dopo tutto il resto
 | 97 | Varchi stretti (01/01/2027): eliminati. Un varco più stretto del passaggio di un animale (D66) è chiuso per quell'animale, tra qualsiasi pezzo: stesso gesto, elementi diversi, copie del 2010, bordo del prato. Tra due sassi la chiusura è una capsula sottile nel punto più stretto e i sassi tengono la loro forma; accanto a un muro un corridoio è chiuso alle due bocche, così nessuno entra in un vicolo cieco. Con il bordo vale la misura esatta (2 × raggio + 6, senza arrotondamento), perché la via verso un osso del livello 9 è larga 28,7 punti. Resta segnalata solo l'entrata di un recinto troppo stretta. |
 | 98 | Muri di pietre (01/01/2027): hanno una larghezza (da 8 a 40 punti, 22 se non si sceglie), angoli squadrati e pietre grigie come nel 2010; i muri che si toccano hanno un contorno solo e le pietre passano da uno all'altro. Nelle copie del 2010 le due facce di un muro largo diventano un muro solo con la sua larghezza. I muri salvati prima restano sottili e si allargano con il pulsante Larghezza. |
 | 99 | Da portare nel recinto (01/01/2027): ogni animale tranne il lupo ha la sua scelta; negli animali nuovi è attiva solo per le pecore. Si vince quando sono dentro tutti quelli scelti. Un recinto accoglie qualsiasi animale: recinti per una sola specie sono un passo possibile più avanti. Nei livelli salvati prima vale la regola di allora (tutti tranne mucche, tori e lupi). |
+| 100 | Carattere degli animali nuovi (01/01/2027): partono tutti dalla pecora, con fattori per velocità, gregge, paura del cane, irrequietezza e voglia di cibo (`animals.ts`). Anatre e oche attraversano gli stagni a nuoto, i maiali non rallentano nel fango. |
+| 101 | Lupo (01/01/2027, attua D14): dorme per i primi 5 secondi, poi gira e punta l'animale più vicino entro 300 punti; il cane entro 150 lo mette in fuga; dai recinti sta lontano. Di solito spaventa soltanto; da **affamato** (scelta per ogni lupo) raggiunge un animale con un balzo e lo mangia, poi riposa 8 secondi. Il livello è perso quando gli animali mangiati superano un quarto di quelli da portare nel recinto. Non tocca mucche, tori e asini. |
+| 102 | Campagna moderna (01/01/2027): 40 livelli, in ordine di difficoltà, dimensione e varietà; ogni livello aggiunge una cosa nuova o ne mescola di note. I primi 20 sono aperti, come nel 2010; vincere un livello apre il seguente, anche nelle difficoltà più facili (B6). La prima vittoria è un record (B5). |
+| 103 | Oro solo senza perdite: se un lupo ha mangiato anche un solo animale, la medaglia al massimo è d'argento. |
+| 104 | Tempi dell'oro (01/01/2027): dal tempo mediano del cane simulato, mai più larghi in una difficoltà più alta: due volte e mezza il suo tempo fino a 40 secondi, poi 0,9 secondi per ogni secondo in più. Nei livelli del 2010 giocati dallo stesso cane il rapporto è circa 2,5 in quelli brevi e circa 1,5 in quelli lunghi, dove il cane perde tempo a tornare indietro. Nessuno ha ancora giocato i livelli a mano. Da ritoccare dopo averlo fatto. |
+| 105 | La versione 2 dei generatori è congelata: i livelli pubblicati e i loro record dipendono dai suoi ingombri. |
 
 ## 9. Domande aperte
 
@@ -490,7 +505,7 @@ Nel moderno (`packages/engine/src/modern/world.ts`, 31/12/2026) A1-A5 e A7 sono 
 
 B1-B3 nel porting sono già diversi dall'originale, per scelta (tempo contato in passi, 4.1): la versione 2010 web è fedele nella simulazione, non nei difetti dovuti all'hardware.
 
-Nel moderno B4 e B7 sono corretti (31/12/2026); B5 e B6 si correggono con la nuova campagna, che avrà record e sblocchi.
+Nel moderno B4 e B7 sono corretti (31/12/2026); B5 e B6 con la campagna moderna (01/01/2027, D102).
 
 ### C. Livelli
 
@@ -503,6 +518,8 @@ Nel moderno B4 e B7 sono corretti (31/12/2026); B5 e B6 si correggono con la nuo
 | C5 | Livello 21: un ostacolo lineare di lunghezza zero in (799, 102). Nel calcolo della spinta diventa una fascia verticale senza fine con una spinta enorme per chi ci passa. | ● | nessun segmento di lunghezza zero (i controlli dell'editor lo segnalano già) |
 
 C1-C5 riguardano i dati dei livelli e si correggono nei livelli della nuova campagna: le copie 1:1 del 2010 (D36) li conservano. Con il motore corretto le partite vinte aspettando, su 30, passano nel livello 1 da 1/11/12 a 0/0/1; il livello 2 si vince ancora aspettando (20/27/30), perché le pecore partono troppo vicine al recinto.
+
+Nella campagna moderna (01/01/2027) C1, C2 e C3 sono corretti: aspettando si vincono, per caso, 1 partita su 130 nei 13 livelli più piccoli, i tempi dell'oro non crescono mai con la difficoltà e nessun osso passa da un recinto.
 
 Controllati senza problemi: nessun animale nasce dentro muri, sassi o recinti; tutte le pecore e tutti i punti dell'osso sono raggiungibili dal cane e collegati al recinto; nessuna pecora viene contata "nel recinto" da dietro lo steccato.
 

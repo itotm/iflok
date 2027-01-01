@@ -13,13 +13,13 @@ This repository brings it to the web, entirely client side:
   flock behaviour, installable on phones as an app (PWA);
 - a **level editor** in the browser (PC and tablet): draw a level, try it at
   once, share it as a `.iflok` file, a link or a QR code, with no server;
-- a **modern iFlok** with larger levels, the artwork that never made it into
-  the game and the levels made with the editor, which can be downloaded and
-  shared.
+- a **modern iFlok** with 40 new levels, larger and larger, generated scenery
+  and the animals that never made it into the game: hens, pigs, geese, a
+  donkey, the wolf.
 
-Play it at **[iflok.itotm.org](https://iflok.itotm.org)**. The 2010 game and
-the editor are done; the modern iFlok is in the works. The plan (in Italian)
-is in [docs/PIANO.md](docs/PIANO.md).
+Play it at **[iflok.itotm.org](https://iflok.itotm.org)**. Multiplayer on
+the local network comes next. The plan (in Italian) is in
+[docs/PIANO.md](docs/PIANO.md).
 
 Nothing goes online: no accounts, no leaderboards, no tracking. Progress and
 levels stay on the device; levels travel as files, links and QR codes.
@@ -28,9 +28,9 @@ levels stay on the device; levels travel as files, links and QR codes.
 
 | Folder | Contents |
 |---|---|
-| `packages/engine` | simulation (faithful port of the 2010 code), level formats (classic levels in `levels/classic.json`; editor levels, checks, `.iflok` files and links in `userlevel.ts` and `archive.ts`) |
+| `packages/engine` | simulation (faithful port of the 2010 code), level formats (classic levels in `levels/classic.json`, modern ones in `levels/modern.json`; editor levels, checks, `.iflok` files and links in `userlevel.ts` and `archive.ts`) |
 | `apps/web` | website: Svelte 5, Tailwind CSS 4, canvas renderer, level editor in `src/lib/editor`, drawing of the generated scenery of the modern iFlok in `src/lib/modern` |
-| `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive |
+| `scripts` | `import-classic.ts`: converts the original level database and imports graphics, sounds and video from the archive; `modern-design.ts` and `modern-levels.ts`: the design of the 40 modern levels, their checks and times; `herding.ts`: the simulated dog that plays them |
 | `docs` | development plan |
 
 ## Running it

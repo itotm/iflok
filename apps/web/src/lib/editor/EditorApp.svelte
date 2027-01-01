@@ -16,6 +16,7 @@
   import { decodeAnyLink, readAnyPackFile } from "./share.ts";
   import { translate } from "./edit.ts";
   import { errorText, te } from "./texts.ts";
+  import { campaign } from "../modern/campaign.ts";
   import { i18n } from "../i18n.svelte.ts";
 
   type ModernLevel = modern.ModernLevel;
@@ -98,6 +99,13 @@
   function copyClassic(n: number) {
     const level = modern.convertClassicLevel(classic.levels[n - 1], catalog).level;
     const s = save({ ...level, id: randomId(), name: te("copyName", n) });
+    go(`editor/${s.id}`);
+  }
+
+  /** a level of the modern campaign, to change as one likes */
+  function copyModern(n: number) {
+    const src = campaign[n - 1];
+    const s = save({ ...structuredClone(src.level), id: randomId(), name: te("copyOf", src[i18n.lang][0]) });
     go(`editor/${s.id}`);
   }
 
@@ -195,6 +203,11 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <button class="rounded-lg bg-grass px-3 py-2 font-bold text-white" onclick={() => (creating = !creating)} aria-expanded={creating}>+ {te("newLevel")}</button>
+      <select class="max-w-full rounded-lg border-2 border-grass bg-white px-2 py-2 font-bold text-grass" aria-label={te("copyModern")} data-copy-modern
+        onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copyModern(n); }}>
+        <option value="">{te("copyModern")}…</option>
+        {#each campaign as l, i (l.id)}<option value={i + 1}>{i + 1}. {l[i18n.lang][0]}</option>{/each}
+      </select>
       <select class="rounded-lg border-2 border-grass bg-white px-2 py-2 font-bold text-grass" aria-label={te("copyClassic")}
         onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copyClassic(n); }}>
         <option value="">{te("copyClassic")}…</option>

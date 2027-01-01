@@ -85,6 +85,7 @@ export class ModernRenderer {
     this.copy(this.below, off);
     c.save();
     c.translate(off.x, off.y);
+    this.drawRemains();
     this.drawBonuses();
     const items = this.actors();
     const over = this.bridges.filter((b) => items.some((s) => !s.upper && passesUnder(b, s)));
@@ -144,9 +145,24 @@ export class ModernRenderer {
     const w = this.world;
     const item = (a: Actor, sprite: SpriteItem["sprite"]) => ({ x: a.position.x, y: a.position.y, a: a.orientation, sprite, underwater: a.underwater, upper: a.upper });
     return [
-      ...w.sheep.map((s, i) => item(s, spriteOf(w.kinds[i], w.modern.animals[i]?.v))),
+      ...w.sheep.map((s, i) => item(s, spriteOf(w.kinds[i], w.starts[i]?.v))),
       ...w.dogs.map((d) => item(d, spriteOf("dog"))),
     ];
+  }
+
+  /** tufts of wool on the grass where the wolf has eaten */
+  private drawRemains(): void {
+    const c = this.c;
+    for (const p of this.world.remains) {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4 + p.x;
+        const d = 3 + i * 1.3;
+        c.fillStyle = i % 3 ? "rgba(250,248,240,0.85)" : "rgba(214,208,192,0.85)";
+        c.beginPath();
+        c.ellipse(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 3.1 - i * 0.15, 2.1, a, 0, 2 * Math.PI);
+        c.fill();
+      }
+    }
   }
 
   /** the bone of 2010, with its animation (each frame for 3 steps) */
@@ -239,27 +255,30 @@ export class ModernRenderer {
     const { x: W, y: H } = this.world.view;
     if (w.size.x <= W && w.size.y <= H) return;
     const c = this.c;
-    const x = W - w.size.x / 10 - 8 - this.inset.x;
+    // a tenth, as in 2010, but no more than a third of the screen for the very large levels
+    const k = Math.min(0.1, (H * 0.34) / w.size.y, (W * 0.34) / w.size.x);
+    const x = W - w.size.x * k - 8 - this.inset.x;
     const y = 8 + this.inset.y;
     c.save();
     c.fillStyle = "rgba(0,0,0,0.3)";
-    c.fillRect(x, y, w.size.x / 10, w.size.y / 10);
+    c.fillRect(x, y, w.size.x * k, w.size.y * k);
     c.strokeStyle = "rgba(255,0,0,0.7)";
     c.lineWidth = 1;
     const vx = Math.max(0, -w.offset.x);
     const vy = Math.max(0, -w.offset.y);
-    c.strokeRect(x + vx / 10, y + vy / 10, Math.min(W, w.size.x) / 10, Math.min(H, w.size.y) / 10);
+    c.strokeRect(x + vx * k, y + vy * k, Math.min(W, w.size.x) * k, Math.min(H, w.size.y) * k);
     const dot = (p: Point, color: string, size: number) => {
       c.fillStyle = color;
-      c.fillRect(x + p.x / 10 - size / 2, y + p.y / 10 - size / 2, size, size);
+      c.fillRect(x + p.x * k - size / 2, y + p.y * k - size / 2, size, size);
     };
     for (const s of w.sheep) if (!s.movingObstacle) dot(s.position, "rgba(255,255,255,0.6)", 1.5);
+    w.sheep.forEach((s, i) => w.kinds[i] === "wolf" && dot(s.position, "rgba(255,40,20,0.9)", 3));
     for (const d of w.dogs) dot(d.position, "rgba(77,26,26,0.6)", 3);
     for (const b of w.bonuses) if (b.active) dot(b.position, "rgba(255,255,0,0.6)", 3);
     c.strokeStyle = "rgba(255,0,0,0.6)";
     for (const o of w.objectives) {
       c.beginPath();
-      c.arc(x + o.position.x / 10, y + o.position.y / 10, o.r / 10, 0, 2 * Math.PI);
+      c.arc(x + o.position.x * k, y + o.position.y * k, o.r * k, 0, 2 * Math.PI);
       c.stroke();
     }
     c.restore();

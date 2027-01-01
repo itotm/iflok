@@ -83,7 +83,7 @@ const ROW_LIST: Row[] = [
   { id: "bone", name: "r_bone", tools: ["bone"], fx: "fx_bone" },
   ...modern.ANIMAL_KINDS.map((k): Row => ({
     id: k, name: `an_${k}` as EditorTextKey, animal: k, tools: k === "sheep" ? ["a:sheep", "flock"] : [`a:${k}`],
-    fx: modern.STILL_ANIMALS.has(k) ? "fx_still" : modern.OBSTACLE_ANIMALS.has(k) ? "fx_obstacle" : "fx_animal",
+    fx: k === "wolf" ? "fx_wolf" : modern.OBSTACLE_ANIMALS.has(k) ? "fx_obstacle" : "fx_animal",
   })),
 ];
 export const ROWS: Record<string, Row> = Object.fromEntries(ROW_LIST.map((r) => [r.id, r]));

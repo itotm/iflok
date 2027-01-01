@@ -25,8 +25,17 @@
 //   stands in slows it as the 2010 mud; inside a pond, all of it in the
 //   water, it is drawn underwater. Streams are the 2010 sliders; gates and
 //   the upper layer work as in 2010 (the rails of a bridge are upper
-//   capsules, the current and the mud are on the lower layer)
-// - animals start with their heading; the wolf stands still (D64)
+//   capsules, the current and the mud are on the lower layer); but a gate
+//   leads onto the deck only from outside: who comes out from under a bridge
+//   stays on the ground (in 2010 it went up, and nothing reached it any more)
+// - animals start with their heading. The ducks and the geese swim: a pond
+//   does not slow them; the mud does not slow the pigs (D100)
+// - the wolf (D101) goes after the nearest small animal it sees, and the
+//   animals near it run away from it; it runs from the dog and keeps away
+//   for a while; it does not go into a pen, and the animals in a pen do not
+//   mind it. A hungry wolf also eats the animals it catches, and then rests:
+//   when it has eaten more than a quarter of those that had to reach a pen,
+//   the level is lost
 //
 // The defects of 2010 it corrects (section 10 of the plan):
 //
@@ -51,14 +60,14 @@
 
 import type { Catalog, Difficulty, Level, Point } from "../level.ts";
 import { pow, sc, sincos, atan2, log, powLog } from "../detmath.ts";
-import { DISPLAY, World, Dog, Sheep, type Actor, type ControlType, type SoundEvent } from "../world.ts";
+import { DISPLAY, World, Dog, Sheep, type Actor, type ControlType, type Input, type SoundEvent } from "../world.ts";
 import {
-  angleNormalize, atan2P, isIntersectionCC, modulusV, sat, satMin, satMinDelta,
+  angleNormalize, atan2P, isIntersectionCC, isIntersectionSS, modulusV, sat, satMin, satMinDelta,
   satThreshold, sign, simpleDistance, square, squareModulus,
 } from "../math.ts";
 import { BONUS_DEFAULTS, CLASSIC_STYLE } from "../userlevel.ts";
-import type { AnimalKind, ModernLevel } from "./format.ts";
-import { STILL_ANIMALS, animalType, modernCatalog } from "./animals.ts";
+import type { AnimalKind, AnimalStart, ModernLevel } from "./format.ts";
+import { MUD_LOVERS, SWIMMERS, animalType, isPrey, modernCatalog } from "./animals.ts";
 import { buildScene, type Scene } from "./scene.ts";
 import { isPenned } from "./format.ts";
 import { passWidthFor } from "./rules.ts";
@@ -69,6 +78,9 @@ import { segSeg } from "./geom.ts";
 const PEN_PULL = [120, 60, 30] as const;
 /** the same with no dog around: strong, or the animals wander out by themselves (measured: with less than 300 up to half of them) */
 const PEN_REST = 1000;
+/** how far from the edge of the field the water of a stream that leaves it turns to the bank, and how fast it pushes there */
+const MOUTH = 20;
+const MOUTH_SPEED = 5;
 /** square of the distance a dog frightens the animals from (its effect distance in 2010, 120 points) */
 const DOG_AWAY = 120 * 120;
 /** the food pulls no harder than from this distance (A7) */
@@ -80,6 +92,28 @@ const BONE_RADIUS = 16;
 /** the camera: how much of the view the dog keeps from the edges, and the longest movement in a step */
 const VIEW_MARGIN = 0.32;
 const VIEW_SPEED = 12;
+/** the wolf (D101): how far it sees an animal, and how far from it the animals take fright */
+const WOLF_SIGHT = 300;
+const WOLF_FEAR = 95;
+/** the push of the wolf on an animal, as the one of the dog (which is 1e7) */
+const WOLF_PUSH = 2e6;
+/** the dog frightens it from here, and it stays away this long (steps) */
+const WOLF_DOG = 150;
+const WOLF_AWAY = 75;
+/** how far it keeps from a pen */
+const WOLF_PEN = 45;
+/** its speed, points per step: prowling, after an animal when hungry (per difficulty), the last leap, running from the dog */
+const WOLF_PROWL = 2.2;
+const WOLF_HUNT = [2.8, 3.1, 3.4] as const;
+const WOLF_LEAP = [4.4, 5, 5.6] as const;
+const WOLF_LEAP_FROM = 48;
+const WOLF_RUN = 6;
+/** how long it rests after eating (steps) */
+const WOLF_REST = 240;
+/** it sleeps at the beginning of the level (steps) */
+const WOLF_WAKE = 150;
+/** the part of the animals to pen that may be eaten before the level is lost */
+const WOLF_SHARE = 0.25;
 export const GRID_CELL = 64;
 /** beyond its radius, how far a capsule can matter: the field range (50), an animal (25) and a fast step (30), with margin */
 const GRID_REACH = 60;
@@ -187,8 +221,14 @@ export class ModernWorld extends World {
   readonly scene: Scene;
   /** what the screen shows, in points */
   view: Point = { x: DISPLAY.width, y: DISPLAY.height };
-  /** the kind of each animal of `sheep`, same index */
+  /** the kind of each animal of `sheep`, same index, and how it is in the level (the wolf takes some away) */
   readonly kinds: AnimalKind[];
+  readonly starts: AnimalStart[];
+  /** how many of the animals to pen the wolf has eaten, and how many it takes to lose the level */
+  eaten = 0;
+  readonly eatenToLose: number;
+  /** where the wolf has eaten (for the drawing) */
+  remains: Point[] = [];
   protected caps: Cap[] = [];
   protected zones: ZoneItem[] = [];
   protected useGrid: boolean;
@@ -198,9 +238,17 @@ export class ModernWorld extends World {
   protected all: Int32Array = new Int32Array(0);
   /** passable width of each actor, by actor index */
   protected passOf: number[] = [];
-  protected still: boolean[] = [];
+  /** per actor: 0 no wolf, 1 a wolf, 2 a hungry one; and until which step it stays away from the dog, or rests */
+  protected wolf: number[] = [];
+  protected wolfAway: number[] = [];
+  protected wolfRest: number[] = [];
+  /** per actor: goes through the ponds, or the mud, at full speed */
+  protected swims: boolean[] = [];
+  protected wallows: boolean[] = [];
   /** per actor: a cow, which the others keep away from as from an obstacle */
   protected pushes: boolean[] = [];
+  /** per gate: towards the middle of its bridge */
+  protected inward: Point[] = [];
   protected obstacleField: { multiplier: number; exponent: number; effectDistance: number };
   protected mudSpeed: number;
   private acc = { x: 0, y: 0 };
@@ -226,20 +274,35 @@ export class ModernWorld extends World {
 
     // the World keeps the order of the animals (their types are not numbers): sheep[i] is level.animals[i]
     this.kinds = level.animals.map((a) => a.kind);
+    this.starts = [...level.animals];
     this.sheep.forEach((s, i) => {
       const a = level.animals[i];
       s.orientation = a.a;
       this.passOf[s.index] = passWidthFor(s.r);
-      this.still[s.index] = STILL_ANIMALS.has(a.kind);
+      this.wolf[s.index] = a.kind !== "wolf" ? 0 : a.v === 1 ? 2 : 1;
+      this.wolfAway[s.index] = 0;
+      this.wolfRest[s.index] = WOLF_WAKE;
+      this.swims[s.index] = SWIMMERS.has(a.kind);
+      this.wallows[s.index] = MUD_LOVERS.has(a.kind);
       // two things that were one in 2010 (D99): the cows push the others aside, and the animals the level says go to the pen
-      this.pushes[s.index] = s.movingObstacle;
+      this.pushes[s.index] = s.movingObstacle && a.kind !== "wolf";
       s.movingObstacle = !isPenned(a);
     });
     this.objectiveNumber = this.sheep.filter((s) => !s.movingObstacle).length;
+    this.eatenToLose = Math.floor(this.objectiveNumber * WOLF_SHARE) + 1;
     this.dogs.forEach((d, i) => {
       d.orientation = level.dogs[i].a;
       this.passOf[d.index] = passWidthFor(d.r);
-      this.still[d.index] = false;
+      this.wolf[d.index] = 0;
+    });
+
+    // the two gates of a bridge come one after the other (footprint.ts)
+    const gates = scene.footprint.gates;
+    this.inward = gates.map((g, i) => {
+      const o = gates[i % 2 ? i - 1 : i + 1] ?? g;
+      const n = { x: g.y2 - g.y1, y: g.x1 - g.x2 };
+      const side = n.x * (o.x1 + o.x2 - g.x1 - g.x2) + n.y * (o.y1 + o.y2 - g.y1 - g.y2);
+      return side < 0 ? { x: -n.x, y: -n.y } : n;
     });
 
     for (const c of scene.footprint.capsules) {
@@ -492,6 +555,24 @@ export class ModernWorld extends World {
     return !this.staticHit(p, a.r, upper, w);
   }
 
+  /** the layer an actor is on once it has moved to p: onto the deck through a gate from outside, back to the ground from inside */
+  private layerAt(a: Actor, p: Point): boolean {
+    let upper = a.upper;
+    this.gates.forEach((g, i) => {
+      if (isIntersectionSS(g.shape.p1, g.shape.p2, a.position, p)) upper = this.inward[i].x * (p.x - a.position.x) + this.inward[i].y * (p.y - a.position.y) > 0;
+    });
+    return upper;
+  }
+
+  /**
+   * is a corrected position still on the layer of the proposed one? A push
+   * across a gate would leave the actor on the deck of a bridge while it is
+   * on the grass, where nothing reaches it any more
+   */
+  private sameLayer(a: Actor, q: Point): boolean {
+    return this.layerAt(a, q) === a.proposedUpper;
+  }
+
   /** the proposed position of an actor against the scenery: kept, slid, or rejected */
   private settleStatic(a: Actor): void {
     const w = this.passOf[a.index];
@@ -499,8 +580,12 @@ export class ModernWorld extends World {
     const longStep = squareModulus(a.position, p) > a.squareR;
     if (this.staticHit(p, a.r, a.proposedUpper, w)) {
       const q = { x: p.x, y: p.y };
-      if (this.slideOut(a, q, a.proposedUpper, w) && !(longStep && this.pathHit(a.position, q, a.r, a.proposedUpper, w))) a.proposedPosition = q;
-      else a.reject();
+      if (this.slideOut(a, q, a.proposedUpper, w) && !(longStep && this.pathHit(a.position, q, a.r, a.proposedUpper, w)) && this.sameLayer(a, q)) {
+        a.proposedPosition = q;
+        // pushing into a corner without moving: a rejected step turns the animal at
+        // random, as in 2010, otherwise it can stay there for the whole game
+        if (a instanceof Sheep && squareModulus(a.position, q) < 0.04) a.reject();
+      } else a.reject();
     } else if (longStep && this.pathHit(a.position, p, a.r, a.proposedUpper, w)) a.reject();
   }
 
@@ -529,7 +614,7 @@ export class ModernWorld extends World {
     const push = a.r + o.r - d + 0.01;
     const q = { x: sat(a.r, this.size.x - a.r, p.x + nx * push), y: sat(a.r, this.size.y - a.r, p.y + ny * push) };
     const step = modulusV(p.x - a.position.x, p.y - a.position.y);
-    if (modulusV(q.x - a.position.x, q.y - a.position.y) > step + 1
+    if (modulusV(q.x - a.position.x, q.y - a.position.y) > step + 1 || !this.sameLayer(a, q)
       || this.staticHit(q, a.r, a.proposedUpper, this.passOf[a.index])
       || this.touching(a, q, first) || this.touching(a, q, second)) {
       a.reject();
@@ -539,13 +624,13 @@ export class ModernWorld extends World {
   }
 
   protected override verifyCollisions(sounds: SoundEvent[]): void {
-    for (const s of this.sheep) if (!this.still[s.index]) this.settleStatic(s);
+    for (const s of this.sheep) this.settleStatic(s);
     for (const d of this.dogs) {
       this.settleStatic(d);
       if (d.positionRejected) this.commitDog(d, sounds);
     }
     for (const s of this.sheep) {
-      if (!s.positionRejected && !this.still[s.index]) this.settleContacts(s, this.dogs, this.sheep);
+      if (!s.positionRejected) this.settleContacts(s, this.dogs, this.sheep);
       this.commitSheep(s);
     }
     for (const d of this.dogs) {
@@ -553,6 +638,81 @@ export class ModernWorld extends World {
       this.settleContacts(d, this.dogs, this.sheep);
       this.commitDog(d, sounds);
     }
+    for (const s of this.sheep) {
+      if (this.wolf[s.index] === 2 && this.steps >= this.wolfAway[s.index] && this.steps >= this.wolfRest[s.index]) this.eat(s, sounds);
+    }
+  }
+
+  /** a hungry wolf eats the animal it touches */
+  private eat(w: Sheep, sounds: SoundEvent[]): void {
+    for (let i = 0; i < this.sheep.length; i++) {
+      const s = this.sheep[i];
+      if (!isPrey(this.kinds[i]) || s.inObjective || s.upper !== w.upper || squareModulus(s.position, w.position) > square(s.r + w.r + 3)) continue;
+      this.sheep = this.sheep.filter((o) => o !== s); // step() may be walking the list
+      this.kinds.splice(i, 1);
+      this.starts.splice(i, 1);
+      this.remains.push({ x: s.position.x, y: s.position.y });
+      if (!s.movingObstacle) {
+        this.objectiveNumber--;
+        this.eaten++;
+      }
+      this.wolfRest[w.index] = this.steps + WOLF_REST;
+      sounds.push({ sound: "sheep3", actor: w.index });
+      return;
+    }
+  }
+
+  override step(input: Input): SoundEvent[] {
+    const sounds = super.step(input);
+    // also when those left are all in the pen
+    if (this.eaten >= this.eatenToLose) this.outcome = "fail";
+    return sounds;
+  }
+
+  /** where a wolf wants to go: a direction in `acc` (0, 0 = nowhere); returns its speed */
+  private wolfWill(s: Sheep, acc: Point): number {
+    const i = s.index;
+    acc.x = 0;
+    acc.y = 0;
+    const near = (o: Point): number => Math.sqrt(squareModulus(o, s.position));
+    const go = (from: Point, to: Point, weight: number): void => {
+      const d = near(from === s.position ? to : from);
+      if (d < 1e-9) return;
+      acc.x += (weight * (to.x - from.x)) / d;
+      acc.y += (weight * (to.y - from.y)) / d;
+    };
+    for (const d of this.dogs) {
+      if (near(d.position) < WOLF_DOG && d.upper === s.upper) this.wolfAway[i] = this.steps + WOLF_AWAY;
+    }
+    for (const o of this.objectives) {
+      const free = near(o.position) - o.r - s.r;
+      if (free < WOLF_PEN) go(o.position, s.position, 30);
+    }
+    if (this.steps < this.wolfAway[i]) {
+      for (const d of this.dogs) go(d.position, s.position, 12);
+      return WOLF_RUN;
+    }
+    if (this.steps < this.wolfRest[i]) return 0;
+    let best = WOLF_SIGHT;
+    let prey: Sheep | null = null;
+    this.sheep.forEach((o, k) => {
+      if (!isPrey(this.kinds[k]) || o.inObjective || o.upper !== s.upper) return;
+      const d = near(o.position);
+      if (d < best) {
+        best = d;
+        prey = o;
+      }
+    });
+    if (!prey) {
+      // nobody in sight: it wanders
+      sincos(s.orientation + this.noise(3) * 0.8);
+      acc.x += 4 * sc.cos;
+      acc.y += 4 * sc.sin;
+      return WOLF_PROWL * 0.6;
+    }
+    go(s.position, (prey as Sheep).position, 8);
+    if (this.wolf[i] === 1) return WOLF_PROWL;
+    return (best < WOLF_LEAP_FROM ? WOLF_LEAP : WOLF_HUNT)[this.difficulty - 1];
   }
 
   /** speed multiplier of the zone the actor stands in (1 = none); also sets `underwater` and `inMud` */
@@ -563,6 +723,7 @@ export class ModernWorld extends World {
     const y = a.position.y;
     let inMud = false;
     for (const z of this.zones) {
+      if (z.underwater ? this.swims[a.index] : this.wallows[a.index]) continue;
       if (x < z.x0 || x > z.x1 || y < z.y0 || y > z.y1) continue;
       const g = z.zone;
       let inside: boolean;
@@ -584,6 +745,29 @@ export class ModernWorld extends World {
     return inMud ? this.mudSpeed : 1;
   }
 
+  private readonly flow: Point = { x: 0, y: 0 };
+
+  /**
+   * the push of a stream on a, in this.flow. Where the stream leaves the
+   * field the water turns towards the nearer bank: otherwise it holds
+   * the animals against the edge for the rest of the game
+   */
+  private current(a: Actor, s: World["sliders"][number]): void {
+    const { slideX, slideY } = s;
+    this.flow.x = slideX;
+    this.flow.y = slideY;
+    const near = a.r + MOUTH;
+    const { x, y } = a.position;
+    const out = Math.abs(slideY) >= Math.abs(slideX) ? (slideY < 0 ? y : this.size.y - y) : slideX < 0 ? x : this.size.x - x;
+    if (out >= near) return;
+    const strength = modulusV(slideX, slideY);
+    if (strength === 0) return;
+    const side = slideX * (y - s.shape.p1.y) - slideY * (x - s.shape.p1.x) < 0 ? -1 : 1;
+    const push = (side * Math.min(strength, MOUTH_SPEED)) / strength;
+    this.flow.x = -slideY * push;
+    this.flow.y = slideX * push;
+  }
+
   protected override updateDog(dog: Dog, pressed: boolean, deltaX: number, deltaY: number): void {
     dog.minimumSheepSquareDistance = Infinity;
     dog.positionRejected = false;
@@ -599,8 +783,9 @@ export class ModernWorld extends World {
       if (dog.upper === s.upper && squareModulus(s.shape.middle, dog.position) <= s.squareInfluenceDistance) {
         const d = simpleDistance(dog.position, s.shape, this.near);
         if (d + dog.r <= s.effectDistance) {
-          slideX = s.slideX;
-          slideY = s.slideY;
+          this.current(dog, s);
+          slideX = this.flow.x;
+          slideY = this.flow.y;
           if (s.underwater) dog.underwater = true;
           dog.inSlider = true;
           break;
@@ -631,58 +816,81 @@ export class ModernWorld extends World {
       y: sat(dog.r, this.size.y - dog.r, dog.position.y + mod * sc.sin),
     };
     dog.orientation = direction;
-    if (this.gateIntersection(dog.position, dog.proposedPosition)) dog.proposedUpper = !dog.upper;
+    dog.proposedUpper = this.layerAt(dog, dog.proposedPosition);
   }
 
   protected override updateSheep(s: Sheep): void {
     s.positionRejected = false;
-    if (this.still[s.index]) {
-      s.proposedPosition = s.position;
-      s.proposedOrientation = s.orientation;
-      s.proposedUpper = s.upper;
-      return;
-    }
     const p = s.p;
     s.underwater = false;
+    s.proposedUpper = s.upper;
+    const wolf = this.wolf[s.index] > 0;
+    let top = p.modulusSaturation;
 
-    const modulusRandom = this.noise(p.modulusVariance) * p.randomMultiplier;
-    const directionRandom = s.orientation + this.noise(p.orientationVariance) * p.orientationSaturation;
-    sincos(directionRandom);
-    let deltaX = modulusRandom * sc.cos
-      + (s.position.x - s.lastPosition.x) * p.speedMultiplier
-      + (s.position.x - s.beforeLastPosition.x) * p.inertiaMultiplier;
-    let deltaY = modulusRandom * sc.sin
-      + (s.position.y - s.lastPosition.y) * p.speedMultiplier
-      + (s.position.y - s.beforeLastPosition.y) * p.inertiaMultiplier;
-
+    let deltaX = 0;
+    let deltaY = 0;
     s.minimumDogSquareDistance = Infinity;
-    for (const dog of this.dogs) {
-      const sq = squareModulus(dog.position, s.position);
-      if (sq <= dog.squareEffectDistance && (s.upper === dog.upper || this.gateIntersection(dog.position, s.position))) {
-        const distance = satMinDelta(Math.sqrt(sq) - s.r - dog.r);
-        const direction = atan2P(dog.position, s.position);
-        const weight = (p.dogMultiplier * dog.t.multiplier) / pow(distance, dog.t.exponent);
-        sincos(direction);
-        deltaX += weight * sc.cos;
-        deltaY += weight * sc.sin;
+    if (wolf) {
+      top = this.wolfWill(s, this.acc);
+      if (top === 0) {
+        s.proposedPosition = s.position;
+        s.proposedOrientation = s.orientation;
+        return;
       }
-      if (sq < s.minimumDogSquareDistance) s.minimumDogSquareDistance = sq;
-      if (sq < dog.minimumSheepSquareDistance) dog.minimumSheepSquareDistance = sq;
-    }
+      deltaX = this.acc.x;
+      deltaY = this.acc.y;
+    } else {
+      const modulusRandom = this.noise(p.modulusVariance) * p.randomMultiplier;
+      const directionRandom = s.orientation + this.noise(p.orientationVariance) * p.orientationSaturation;
+      sincos(directionRandom);
+      deltaX = modulusRandom * sc.cos
+        + (s.position.x - s.lastPosition.x) * p.speedMultiplier
+        + (s.position.x - s.beforeLastPosition.x) * p.inertiaMultiplier;
+      deltaY = modulusRandom * sc.sin
+        + (s.position.y - s.lastPosition.y) * p.speedMultiplier
+        + (s.position.y - s.beforeLastPosition.y) * p.inertiaMultiplier;
 
-    for (const o of this.sheep) {
-      if (o === s || this.still[o.index]) continue; // nobody flocks to the wolf
-      const sq = squareModulus(o.position, s.position);
-      if (sq <= o.squareFarFlockEffectDistance && (s.upper === o.upper || this.gateIntersection(o.position, s.position))) {
-        const distance = satMinDelta(Math.sqrt(sq) - s.r - o.r);
-        const direction = atan2P(o.position, s.position);
-        const logDistance = log(distance);
-        const weight = p.flockMultiplier * o.p.flockWeight
-          * (p.nearFlockCoefficient / powLog(distance, logDistance, p.nearFlockExponent)
-            + p.farFlockCoefficient / powLog(distance, logDistance, p.farFlockExponent));
-        sincos(direction);
-        deltaX += weight * sc.cos;
-        deltaY += weight * sc.sin;
+      for (const dog of this.dogs) {
+        const sq = squareModulus(dog.position, s.position);
+        if (sq <= dog.squareEffectDistance && (s.upper === dog.upper || this.gateIntersection(dog.position, s.position))) {
+          const distance = satMinDelta(Math.sqrt(sq) - s.r - dog.r);
+          const direction = atan2P(dog.position, s.position);
+          const weight = (p.dogMultiplier * dog.t.multiplier) / pow(distance, dog.t.exponent);
+          sincos(direction);
+          deltaX += weight * sc.cos;
+          deltaY += weight * sc.sin;
+        }
+        if (sq < s.minimumDogSquareDistance) s.minimumDogSquareDistance = sq;
+        if (sq < dog.minimumSheepSquareDistance) dog.minimumSheepSquareDistance = sq;
+      }
+
+      for (const o of this.sheep) {
+        if (o === s || this.wolf[o.index]) continue; // nobody flocks to the wolf
+        const sq = squareModulus(o.position, s.position);
+        if (sq <= o.squareFarFlockEffectDistance && (s.upper === o.upper || this.gateIntersection(o.position, s.position))) {
+          const distance = satMinDelta(Math.sqrt(sq) - s.r - o.r);
+          const direction = atan2P(o.position, s.position);
+          const logDistance = log(distance);
+          const weight = p.flockMultiplier * o.p.flockWeight
+            * (p.nearFlockCoefficient / powLog(distance, logDistance, p.nearFlockExponent)
+              + p.farFlockCoefficient / powLog(distance, logDistance, p.farFlockExponent));
+          sincos(direction);
+          deltaX += weight * sc.cos;
+          deltaY += weight * sc.sin;
+        }
+      }
+
+      // away from the wolf, but not once in the pen
+      for (const o of this.sheep) {
+        if (!this.wolf[o.index] || s.inObjective || this.pushes[s.index] || s.upper !== o.upper) continue;
+        const dx = s.position.x - o.position.x;
+        const dy = s.position.y - o.position.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > WOLF_FEAR || d < 1e-9) continue;
+        const free = satMinDelta(d - s.r - o.r);
+        const weight = (p.wolfMultiplier * WOLF_PUSH) / (free * free * free);
+        deltaX += (weight * dx) / d;
+        deltaY += (weight * dy) / d;
       }
     }
 
@@ -707,7 +915,7 @@ export class ModernWorld extends World {
     deltaX = acc.x;
     deltaY = acc.y;
     for (const o of this.foods) {
-      if (s.upper !== o.upper) continue;
+      if (wolf || s.upper !== o.upper) continue;
       const sq = squareModulus(o.position, s.position);
       if (sq <= o.field.squareEffectDistance) {
         const direction = atan2P(o.position, s.position);
@@ -738,8 +946,9 @@ export class ModernWorld extends World {
       if (s.upper === sl.upper && squareModulus(sl.shape.middle, s.position) <= sl.squareInfluenceDistance) {
         const d = simpleDistance(s.position, sl.shape, this.near);
         if (d + s.r <= sl.effectDistance) {
-          slideX = sl.slideX;
-          slideY = sl.slideY;
+          this.current(s, sl);
+          slideX = this.flow.x;
+          slideY = this.flow.y;
           s.inSlider = true;
           if (sl.underwater) s.underwater = true;
           break;
@@ -765,7 +974,7 @@ export class ModernWorld extends World {
     if (s.position.y <= b.effectDistance) deltaY += (p.obstacleMultiplier * b.multiplier) / pow(s.position.y, b.exponent);
     else if (this.size.y - s.position.y <= b.effectDistance) deltaY -= (p.obstacleMultiplier * b.multiplier) / pow(this.size.y - s.position.y, b.exponent);
 
-    let mod = satThreshold(p.modulusThreshold, p.modulusSaturation, modulusV(deltaX, deltaY));
+    let mod = satThreshold(p.modulusThreshold, top, modulusV(deltaX, deltaY));
     s.directionDelta = angleNormalize(atan2(deltaY, deltaX) - s.orientation);
     let direction = s.orientation + sign(s.directionDelta) * satThreshold(p.orientationThreshold, p.orientationSaturation, Math.abs(s.directionDelta));
     if (s.inSlider) {
@@ -783,6 +992,6 @@ export class ModernWorld extends World {
       y: sat(s.r, this.size.y - s.r, s.position.y + mod * sc.sin),
     };
     s.proposedOrientation = direction;
-    if (this.gateIntersection(s.position, s.proposedPosition)) s.proposedUpper = !s.upper;
+    s.proposedUpper = this.layerAt(s, s.proposedPosition);
   }
 }

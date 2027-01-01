@@ -270,7 +270,7 @@ export interface AnimalStart {
   y: number;
   /** heading at the start, radians */
   a: number;
-  /** variant of the picture: the coat of a cow (0, 1, 2 = the three cows of 2010) */
+  /** variant: the coat of a cow (0, 1, 2 = the three cows of 2010), or a hungry wolf (1), which eats what it catches */
   v?: number;
   /** the dog has to bring it into a pen (D99); missing: all but cows, bulls and wolves (see isPenned in animals.ts) */
   pen?: boolean;
@@ -522,6 +522,7 @@ export function sanitizeModernLevel(raw: unknown): ModernLevel {
     if (!kind) continue;
     const out: AnimalStart = { kind, x: coord(a.x), y: coord(a.y), a: angle(a.a) };
     if (kind === "cow") out.v = Math.round(num(a.v, 0, 2, 0));
+    if (kind === "wolf") out.v = Math.round(num(a.v, 0, 1, 0));
     out.pen = isPenned({ kind, pen: typeof a.pen === "boolean" ? a.pen : undefined });
     animals.push(out);
   }

@@ -24,6 +24,8 @@
     ROWS, TOOLS, brushState, canBePenned, emptyResult, gestureResult, hintKey, isLineKind, nextLineKind, randomSeed, rowState, saveTools, shortHintKey,
     usesBrush, degOf, type Gesture,
   } from "./tools.ts";
+  import { campaign } from "../modern/campaign.ts";
+  import { i18n } from "../i18n.svelte.ts";
   import {
     boxOf, duplicate, elIndex, exists, gateHandle, nextId, pick, remove, resize, resizeGate, rotHandle, rotValue, rotate,
     sizeHandle, translate, updateElement, type Box, type RotHandle, type Sel, type SizeHandle,
@@ -763,7 +765,7 @@
   /** the widths the button of a wall goes through */
   const WALL_WIDTHS = [11, 16, modern.WALL_WIDTH, 28];
 
-  function action(a: "look" | "shape" | "dup" | "del" | "kind" | "flip" | "coat" | "pen" | "width") {
+  function action(a: "look" | "shape" | "dup" | "del" | "kind" | "flip" | "coat" | "hungry" | "pen" | "width") {
     const s = sel;
     if (!s || !exists(level, s)) return;
     if (a === "del") return apply(remove(level, s), null);
@@ -775,6 +777,9 @@
     }
     if (a === "coat" && s.t === "animal") {
       return apply({ ...level, animals: level.animals.map((x, i) => (i === s.i ? { ...x, v: ((x.v ?? 0) + 1) % 3 } : x)) });
+    }
+    if (a === "hungry" && s.t === "animal") {
+      return apply({ ...level, animals: level.animals.map((x, i) => (i === s.i ? { ...x, v: x.v === 1 ? 0 : 1 } : x)) });
     }
     if (a === "pen" && s.t === "animal") {
       const pen = !modern.isPenned(level.animals[s.i]);
@@ -875,6 +880,14 @@
     if (!src) return;
     const l = modern.convertClassicLevel(src, catalog).level;
     apply({ ...l, id: level.id, name: level.name }, null);
+    fit();
+  }
+
+  /** the same with a level of the modern campaign */
+  function copyModern(n: number) {
+    const src = campaign[n - 1];
+    if (!src) return;
+    apply({ ...structuredClone(src.level), id: level.id, name: level.name }, null);
     fit();
   }
 
@@ -1127,6 +1140,13 @@
         </div>
         <p class="mt-1 font-normal text-ink/70">{te("goldHelp")}</p>
       </div>
+      <label class="block text-[0.8125rem] font-bold">{te("copyNew")}
+        <select class={field} data-copynew
+          onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copyModern(n); }}>
+          <option value="">{te("copy2010Pick")}</option>
+          {#each campaign as l, i (l.id)}<option value={i + 1}>{i + 1}. {l[i18n.lang][0]}</option>{/each}
+        </select></label>
+      <p class="text-[0.8125rem] text-ink/70">{te("copyNewHelp")}</p>
       <label class="block text-[0.8125rem] font-bold">{te("copy2010")}
         <select class={field} data-copy2010
           onchange={(e) => { const n = Number(e.currentTarget.value); e.currentTarget.value = ""; if (n) copy2010(n); }}>
@@ -1194,6 +1214,11 @@
             <button class={["sel-btn", penned && "pressed"]} onclick={() => action("pen")} aria-pressed={penned} data-a="pen">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10M8 3v10M13 3v10M1.5 6h13M1.5 10.5h13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
               <span>{te("a_pen")}</span></button>
+          {/if}
+          {#if selAnimal?.kind === "wolf"}
+            <button class={["sel-btn", selAnimal.v === 1 && "pressed"]} onclick={() => action("hungry")} aria-pressed={selAnimal.v === 1} data-a="hungry">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5c3-2.5 9-2.5 12 0-.6 5-3 8-6 8S2.6 10 2 5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /><path d="M4.3 4.2 5.5 7l1.3-3M9.200 4l1.300 3 1.200-2.800" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg>
+              <span>{te("a_hungry")}</span></button>
           {/if}
           {#if selAnimal?.kind === "cow"}
             <button class="sel-btn" onclick={() => action("coat")} data-a="coat">
