@@ -12,5 +12,6 @@
     "types": ["vite/client"],
     "resolveJsonModule": true
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "include": ["src/**/*.ts", "src/**/*.svelte"]
 }
