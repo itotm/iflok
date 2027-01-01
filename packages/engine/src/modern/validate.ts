@@ -90,7 +90,23 @@ export function reachGrid(size: Point, capsules: Capsule[], r: number, w: number
     }
     return seen;
   };
-  return { cell, flood, free };
+  /**
+   * is the place where an animal stands connected to a flood? Close to a wall
+   * the centre of its own cell may be too near for it: then the cells around
+   * count (none of them can be on the other side: they are nearer than twice the radius)
+   */
+  const connected = (seen: Uint8Array, p: Point): boolean => {
+    const c = cell(p);
+    if (c < 0 || seen[c]) return true;
+    if (free[c]) return false;
+    const i = c % cols;
+    const j = (c - i) / cols;
+    for (let y = Math.max(0, j - 1); y <= Math.min(rows - 1, j + 1); y++) {
+      for (let x = Math.max(0, i - 1); x <= Math.min(cols - 1, i + 1); x++) if (seen[y * cols + x]) return true;
+    }
+    return false;
+  };
+  return { cell, flood, free, connected };
 }
 
 /** the problems of a modern level; with errors it cannot be played */
@@ -162,15 +178,13 @@ export function validateModernLevel(level: ModernLevel, classic: Catalog, given?
       const grid = reachGrid(size, f.capsules, r - 1, passWidthFor(r)); // a little less than the animal: the grid is coarse
       const reached = grid.flood(goals);
       for (const index of list) {
-        const c = grid.cell(level.animals[index]);
-        if (c >= 0 && !reached[c]) warn("unreachable", { ref: { animal: index }, at: { x: level.animals[index].x, y: level.animals[index].y }, kind });
+        if (!grid.connected(reached, level.animals[index])) warn("unreachable", { ref: { animal: index }, at: { x: level.animals[index].x, y: level.animals[index].y }, kind });
       }
     }
     const dogGrid = reachGrid(size, f.capsules, DOG_RADIUS - 1, passWidthFor(DOG_RADIUS));
     const reached = dogGrid.flood(goals);
     level.dogs.forEach((d, index) => {
-      const c = dogGrid.cell(d);
-      if (c >= 0 && !reached[c]) warn("dogUnreachable", { ref: { dog: index }, at: { x: d.x, y: d.y } });
+      if (!dogGrid.connected(reached, d)) warn("dogUnreachable", { ref: { dog: index }, at: { x: d.x, y: d.y } });
     });
     level.bonuses.forEach((b, index) => {
       b.points.forEach((p, point) => {

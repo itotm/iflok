@@ -399,8 +399,8 @@ export function gestureResult(g: Gesture, ctx: GestureContext, L: Label): Gestur
           closed = true;
         } else pts[last] = snapEnd(pts[last], kind, ctx, snaps, old.id);
         const all = thin([...base, ...pts.slice(1)], 1);
-        const op = old.p as modern.StreamParams;
-        const e = { ...makeElement(kind, { pts: all, sharp: op.sharp, exact: op.exact, force: op.force }, old.shape, old.look), id: old.id };
+        const op = old.p as modern.StreamParams & modern.LineParams;
+        const e = { ...makeElement(kind, { pts: all, sharp: op.sharp, exact: op.exact, thick: op.thick, force: op.force }, old.shape, old.look), id: old.id };
         return el(e, `${L(closed ? "l_closed" : "l_extended")} · ${Math.round(polyLen(all))} pt`, { replaces: old.id, snaps });
       }
       pts[0] = snapEnd(pts[0], kind, ctx, snaps);

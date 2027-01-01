@@ -34,7 +34,7 @@ function handScene(elements: modern.RawFoot[][], widths: { min: number; max: num
 // ---------------------------------------------------------------- format
 
 test("modern levels survive sanitize and the compact form unchanged", async () => {
-  for (const level of [allKindsLevel(), busyLevel(), modern.newModernLevel("New")]) {
+  for (const level of [allKindsLevel(), busyLevel(), modern.newModernLevel("New"), modern.convertClassicLevel(pack.levels[6], catalog).level]) {
     assert.deepEqual(modern.sanitizeModernLevel(JSON.parse(JSON.stringify(level))), level);
     // a link carries everything but the id (a level opened from a link is a new copy)
     const compact = JSON.parse(JSON.stringify(modern.toModernCompact(level)));
@@ -86,7 +86,11 @@ test("the footprint is deterministic and locked", () => {
   // a change here changes the footprint of published levels: it needs a new GENERATOR_VERSION
   assert.equal(fingerprint(footNumbers(a.footprint)), "62d7224a");
   assert.equal(fingerprint(footNumbers(busy.footprint)), "83f6dc2f");
-  assert.equal(fingerprint(converted), "5212984d");
+  assert.equal(fingerprint(converted), "5619c58d");
+  // the copies saved before D70 have no `thick`: their walls stay lines
+  const thin = (l: modern.ModernLevel): modern.ModernLevel => ({ ...l, elements: l.elements.map((e) => ({ ...e, p: { ...e.p, thick: undefined } }) as unknown as modern.Element) });
+  const before = pack.levels.flatMap((l) => footNumbers(modern.buildScene(modern.sanitizeModernLevel(thin(modern.convertClassicLevel(l, catalog).level)), catalog).footprint));
+  assert.equal(fingerprint(before), "5212984d");
 });
 
 test("the look seed changes the look, never the footprint", () => {
@@ -308,6 +312,14 @@ test("the 40 classic levels convert 1:1", () => {
       if (o.upper) continue;
       assert.ok(have.has(key(o.x1, o.y1, o.x2, o.y2)), `level ${l.number}: segment ${o.x1},${o.y1} ${o.x2},${o.y2} lost`);
     }
+    // the walls are as thick as they are drawn (D70), and nobody starts inside one
+    for (const c of f.capsules) if (scene.models[c.group].kind === "wall") assert.equal(c.r, modern.HALF_W.wall);
+    const issues = modern.validateModernLevel(level, catalog, scene);
+    assert.deepEqual(issues.filter((i) => i.severity === "error" || /nreachable/.test(i.code)), [], `level ${l.number}`);
+    level.animals.forEach((a, i) => {
+      const moved = Math.hypot(a.x - l.sheep[i].x, a.y - l.sheep[i].y);
+      assert.ok(moved < (l.number === 7 ? 4 : 0.1), `level ${l.number}: animal ${i} moved by ${moved}`);
+    });
     assert.equal(f.goals.length, l.objectives.length);
     assert.equal(f.foods.length, l.foods.length);
     assert.equal(level.animals.length, l.sheep.length);

@@ -96,13 +96,15 @@ export interface FlowersParams extends Turnable {
 /**
  * a wall, fence or hedge: the line through pts. sharp: a straight piece (its
  * corners are kept, a freehand stroke is smoothed). exact: the points are the
- * footprint as they are, with no simplification and no thickness (a wall
- * copied from a 2010 level, whose walls were lines)
+ * footprint as they are, with no simplification (a wall copied from a 2010
+ * level). thick: an exact line as thick as its drawing (D70); without it, it
+ * has no thickness, as the walls of 2010 and the copies made before D70
  */
 export interface LineParams extends Turnable {
   pts: Point[];
   sharp?: boolean;
   exact?: boolean;
+  thick?: boolean;
 }
 
 /** a stream flowing from pts[0] to its last point; force 1, 2, 3 = the slow, medium and fast currents of 2010 */
@@ -361,9 +363,9 @@ const SCHEMA: { [K in ElementKind]: FieldSpec[] } = {
   rock: [X, Y, f("r", "d", 14, 3, 80), ROT, f("exact", "b", false)],
   rocks: [P(), f("w", "d", 50, 10, 240), f("rmin", "d", 5, 3, 80), f("rmax", "d", 22, 3, 80), f("gap", "d", 30, 0, 80), ROT],
   flowers: [P(), f("w", "d", 60, 10, 240), f("rmin", "d", 3, 1, 20), f("rmax", "d", 7, 1, 20), f("one", "b", false), f("r", "d", 5, 1, 20), ROT],
-  wall: [P(), f("sharp", "b", false), f("exact", "b", false), ROT],
-  fence: [P(), f("sharp", "b", false), f("exact", "b", false), ROT],
-  hedge: [P(), f("sharp", "b", false), f("exact", "b", false), ROT],
+  wall: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
+  fence: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
+  hedge: [P(), f("sharp", "b", false), f("exact", "b", false), ROT, f("thick", "b", false)],
   stream: [P(), f("sharp", "b", false), f("exact", "b", false), f("force", "i", 2, 1, 3), ROT],
   pond: [X, Y, f("r", "d", 60, 1, 400), P(), f("w", "d", 90, 10, 240), f("exact", "b", false), ROT],
   mud: [X, Y, f("r", "d", 40, 1, 400), P(), f("w", "d", 60, 10, 240), f("exact", "b", false), ROT],

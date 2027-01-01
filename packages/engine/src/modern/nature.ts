@@ -554,8 +554,8 @@ export interface HedgeModel extends ModelBase {
   bumps: (Disc & { h: number; l: number })[];
 }
 
-const lineFoot = (path: Point[], rad: number, exact?: boolean): RawFoot[] =>
-  [exact ? { t: "line", pts: path.map((q) => ({ ...q })), rad: 0, exact: true } : { t: "line", pts: path.map((q) => ({ ...q })), rad }];
+const lineFoot = (path: Point[], rad: number, p: LineParams): RawFoot[] =>
+  [p.exact ? { t: "line", pts: path.map((q) => ({ ...q })), rad: p.thick ? rad : 0, exact: true } : { t: "line", pts: path.map((q) => ({ ...q })), rad }];
 
 export function genWall(p: LineParams, _shape: number, look: number): WallModel {
   const rnd = rng(look);
@@ -585,7 +585,7 @@ export function genWall(p: LineParams, _shape: number, look: number): WallModel 
     stones.push({ pts: chaikin(corners, 1, true), col: hsl(40 + rnd() * 15, 3 + rnd() * 6, 66 + rnd() * 20) });
     s += l;
   }
-  return { path, stones, foot: lineFoot(path, HALF_W.wall, p.exact), bbox: bboxPts(path, 7) };
+  return { path, stones, foot: lineFoot(path, HALF_W.wall, p), bbox: bboxPts(path, 7) };
 }
 
 export function genFence(p: LineParams, _shape: number, look: number): FenceModel {
@@ -612,7 +612,7 @@ export function genFence(p: LineParams, _shape: number, look: number): FenceMode
     pts.push({ x: b.x, y: b.y });
     spans.push({ pts, col: hsl(24 + rnd() * 8, 45 + rnd() * 10, 28 + rnd() * 10) });
   }
-  return { path, posts, spans, foot: lineFoot(path, HALF_W.fence, p.exact), bbox: bboxPts(path, 5) };
+  return { path, posts, spans, foot: lineFoot(path, HALF_W.fence, p), bbox: bboxPts(path, 5) };
 }
 
 export function genHedge(p: LineParams, _shape: number, look: number): HedgeModel {
@@ -625,7 +625,7 @@ export function genHedge(p: LineParams, _shape: number, look: number): HedgeMode
     const off = (rnd() - 0.5) * 2;
     bumps.push({ x: c.x - c.ty * off, y: c.y + c.tx * off, r: 7 + rnd() * 2, h: 108 + rnd() * 26, l: 25 + rnd() * 12 });
   }
-  return { path, bumps, foot: lineFoot(path, HALF_W.hedge, p.exact), bbox: bboxPts(path, 13) };
+  return { path, bumps, foot: lineFoot(path, HALF_W.hedge, p), bbox: bboxPts(path, 13) };
 }
 
 // ---------------------------------------------------------------- water and mud

@@ -1,9 +1,11 @@
 // Conversion 1:1 of a classic level (the 40 levels of 2010, or a level of
 // the F4 editor) into a modern level (D36 a): the same geometry, made of
 // modern elements marked `exact`, so that the footprint keeps the 2010
-// points (no simplification, walls and rails without thickness, rocks and
-// ponds as their circles), and the player can then change the kind of each
-// element with a tap.
+// points (no simplification, rails without thickness, rocks and ponds as
+// their circles), and the player can then change the kind of each element
+// with a tap. Walls and fences are as thick as they are drawn (D70), so the
+// animals do not walk over the stones; the gaps of 2010 get about 10 points
+// narrower, and an animal that would start inside a wall is moved off it.
 //
 // - chains of lower segments become stone walls (one element per chain, its
 //   exact points); upper segments that join two gates become, with the
@@ -28,7 +30,9 @@ import {
   type Element, type ElementKind, type ModernLevel, type ParamsOf,
 } from "./format.ts";
 import { atan2 } from "../detmath.ts";
+import { animalRadius } from "./animals.ts";
 import { closestOnSeg, dist } from "./geom.ts";
+import { DOG_RADIUS, HALF_W } from "./rules.ts";
 import { subSeed } from "./random.ts";
 
 export interface ConversionNote {
@@ -252,7 +256,7 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
   const fence = new Set(segs.filter((o) => o.look === "fence"));
   // walls and fences are chained apart, so each keeps its kind
   for (const [kind, list] of [["wall", segs.filter((o) => !fence.has(o))], ["fence", segs.filter((o) => fence.has(o))]] as const) {
-    for (const chain of chainSegments(list)) for (const pts of cutStroke(chain)) push(kind, { pts, sharp: true, exact: true });
+    for (const chain of chainSegments(list)) for (const pts of cutStroke(chain)) push(kind, { pts, sharp: true, exact: true, thick: true });
   }
   if (invisible) notes.add("changed", "invisible segment: now a visible wall", invisible);
 
@@ -335,6 +339,29 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
     const a = atan2(pen.y - p.y, pen.x - p.x);
     return a < 0 ? a + 2 * Math.PI : a;
   };
+  // a start that touches a wall, now that it has a thickness, moves off it by the shortest way
+  const solids = [
+    ...segs.map((o) => ({ a: p1(o), b: p2(o), r: fence.has(o) ? HALF_W.fence : HALF_W.wall })),
+    ...circles.map((c) => ({ a: c, b: c, r: c.r })),
+  ];
+  const offWalls = (start: Point, r: number, who: string): Point => {
+    let p: Point = { x: start.x, y: start.y };
+    for (let k = 0; k < 20; k++) {
+      let worst: { q: Point; d: number; need: number } | null = null;
+      for (const s of solids) {
+        const q = closestOnSeg(p, s.a, s.b);
+        if (q.d < s.r + r && (!worst || s.r + r - q.d > worst.need - worst.d)) worst = { q, d: q.d, need: s.r + r };
+      }
+      if (!worst) {
+        if (k) notes.add("changed", `${who} moved off a wall, by ${Math.ceil(dist(start, p))} points`);
+        return p;
+      }
+      if (worst.d < 1e-6) break;
+      const m = (worst.need + 0.2) / worst.d; // a little more: positions are rounded to tenths
+      p = { x: worst.q.x + (p.x - worst.q.x) * m, y: worst.q.y + (p.y - worst.q.y) * m };
+    }
+    return { x: start.x, y: start.y }; // no room nearby: as it was, and the checks report it
+  };
   const animals: AnimalStart[] = [];
   for (const s of level.sheep) {
     const t = CLASSIC_ANIMALS[s.type];
@@ -344,11 +371,11 @@ export function convertClassicLevel(original: Level, catalog: Catalog): { level:
     }
     if (!catalog.sheep[s.type]?.params) notes.add("changed", `animal of type ${s.type} (no behaviour in 2010): now it plays`);
     if (s.upper) notes.add("changed", "animal on a bridge: now on the ground");
-    animals.push({ kind: t.kind, x: s.x, y: s.y, a: toward(s, 0), ...(t.v !== undefined ? { v: t.v } : {}) });
+    animals.push({ kind: t.kind, ...offWalls(s, animalRadius(t.kind, catalog), "animal"), a: toward(s, 0), ...(t.v !== undefined ? { v: t.v } : {}) });
   }
   const dogs = level.dogs.map((d) => {
     if (d.upper) notes.add("changed", "dog on a bridge: now on the ground");
-    return { x: d.x, y: d.y, a: toward(d, 4.712) };
+    return { ...offWalls(d, DOG_RADIUS, "dog"), a: toward(d, 4.712) };
   });
   const bonuses = level.bonuses.map((b) => ({ points: b.points.map((q) => ({ x: q.x, y: q.y })) }));
   if (level.bonuses.some((b) => b.upper)) notes.add("changed", "bone on a bridge: now on the ground");
